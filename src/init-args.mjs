@@ -28,10 +28,12 @@ Options:
   --with-claude-hooks              Install or merge Claude Code hook configuration (.claude/settings.json).
   --with-cursor-hooks              Install or merge Cursor hook configuration (.cursor/hooks.json).
   --with-codex-agents              Install generic read-only Codex subagent templates (.codex/agents/*.toml).
-  --with-issues                    Enable optional GitHub Issues closed-loop config & featflow-issues Skill.
+  --with-issues                    Enable optional GitHub Issues closed-loop config (uses global featflow-issues Skill).
   --issue-assets-repo <o/r>        Configure issues.assetsRepo for screenshot uploads (implies --with-issues).
   --with-size-budget               Enable optional fileSizeBudget (600 prod / 700 style / 900 test + pre-commit guard).
-  --with-regression                Enable optional regression ledger config, starter ledger & featflow-regression Skill.
+  --with-regression                Enable optional regression ledger config & starter ledger (uses global featflow-regression Skill).
+  --with-repo-skills               Embed featflow SKILL.md files in .agents/skills/ inside this repo (default: use global skills).
+  --install-global-skills          Install or refresh required global skills automatically without prompting.
   --agent-docs <files>             Comma-separated agent doc files to update (e.g. AGENTS.md,CLAUDE.md).
   --no-agent-docs                  Skip injecting the managed workflow block into AGENTS.md / CLAUDE.md.
   --no-detect                      Skip automatic branch, productPaths, and verifyCommands detection.
@@ -77,6 +79,8 @@ export function parseInitArgs(argv) {
     issueAssetsRepo: "",
     withSizeBudget: false,
     withRegression: false,
+    withRepoSkills: false,
+    installGlobalSkills: false,
     capabilitiesExplicit: false,
     agentDocs: null,
     updateAgentDocs: true,
@@ -204,6 +208,14 @@ export function parseInitArgs(argv) {
     if (arg === "--with-regression") {
       options.withRegression = true;
       options.capabilitiesExplicit = true;
+      continue;
+    }
+    if (arg === "--with-repo-skills") {
+      options.withRepoSkills = true;
+      continue;
+    }
+    if (arg === "--install-global-skills") {
+      options.installGlobalSkills = true;
       continue;
     }
     if (arg === "--with-issues") {

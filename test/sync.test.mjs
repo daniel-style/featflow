@@ -56,8 +56,8 @@ describe("featflow sync", () => {
       const agentsPath = path.join(repo, "AGENTS.md");
       writeFileSync(agentsPath, "# Project Rules\n\nKeep commits small.\n");
 
-      // Init with custom config & githooks
-      assert.equal(featflow(["init", "--mode", "developer-branch", "--with-githooks"], repo).status, 0);
+      // Init with custom config, githooks, and explicit --with-repo-skills
+      assert.equal(featflow(["init", "--mode", "developer-branch", "--with-githooks", "--with-repo-skills"], repo).status, 0);
 
       // Customize .featflow.json and add an active feature record
       const configPath = path.join(repo, ".featflow.json");
@@ -142,9 +142,15 @@ describe("featflow sync", () => {
       // Check only skill passes
       assert.equal(featflow(["sync", "--check", "--only", "skill"], repo).status, 0);
 
-      // Default sync (without .githooks or managed AGENTS.md present) syncs skill + templates only
+      // Default sync (when only repo skill exists) keeps templates, githooks, and AGENTS.md untouched
       const syncDefault = featflow(["sync"], repo);
       assert.equal(syncDefault.status, 0, syncDefault.stderr);
+      assert.equal(existsSync(path.join(repo, "features", "_template.md")), false);
+      assert.equal(existsSync(path.join(repo, "AGENTS.md")), false);
+
+      // Explicit --only templates syncs templates without creating AGENTS.md
+      const syncTemplates = featflow(["sync", "--only", "templates"], repo);
+      assert.equal(syncTemplates.status, 0, syncTemplates.stderr);
       assert.equal(existsSync(path.join(repo, "features", "_template.md")), true);
       assert.equal(existsSync(path.join(repo, "AGENTS.md")), false);
 

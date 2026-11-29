@@ -27,9 +27,9 @@
 
 | 模式 | 目标仓库改动 | 适用场景 |
 | --- | --- | --- |
-| **1. 纯全局零入侵（推荐）** | **0 个文件**（`featflow new --local` 用内置模板写到 `.featflow/features/` 并写入 `.git/info/exclude`；`featflow hooks install --local` 装在 `.git/hooks/`） | 个人项目、Python/Go/Rust 等非 JS 项目、给外部开源项目提 PR |
-| **2. 轻量一键接入（`featflow init --minimal`）** | **`.featflow.json` + `AGENTS.md` 托管块 + 本地 `.git/hooks/`**（不动 `package.json`、不拷模板和 Skill 目录） | 多仓库开发者，全局装一次 CLI 后在任意项目一条命令配齐自动探测配置与工作流规则 |
-| **3. 团队项目内置（`devDependency`）** | `package.json` + `.featflow.json` + `AGENTS.md` 托管块 + 同步的 Skill/模板/`.githooks/` + CI `featflow sync --check` | 多人协作 JS/TS 仓库，希望新人 `pnpm install` 零额外步骤且 CI 强锁版本 |
+| **1. 纯全局零入侵（推荐）** | **0 个文件**（`featflow skills install` 同步全局 Skill；`featflow new --local` 写到 `.featflow/features/` 并写入 `.git/info/exclude`；`featflow hooks install --local` 装在 `.git/hooks/`） | 个人项目、Python/Go/Rust 等非 JS 项目、给外部开源项目提 PR |
+| **2. 项目接入（`featflow init` / `--minimal`）** | **只放项目专属配置与钩子**（`.featflow.json` + `AGENTS.md` 托管块 + 钩子/模板；**默认直接复用全局 Skill**，避免项目副本覆盖全局新版） | 个人与多仓库团队，需要完整护栏（代码行数限制、回归守卫、Issues、四大 Agent Hooks）且不想往每个仓库拷重复 `SKILL.md` |
+| **3. 团队强锁入库（`--with-repo-skills`）** | `package.json` + `.featflow.json` + `AGENTS.md` 托管块 + 入库 `.agents/skills/` + 模板/`.githooks/` + CI `featflow sync --check` | 多人协作仓库，希望新人克隆即可用、无需全局装 Skill 且 CI 强锁版本 |
 
 ---
 
@@ -41,11 +41,11 @@
 # 1. 从 npm 本机全局安装一次 CLI
 npm install -g @danielstyle/featflow
 
-# 2. 本机全局安装一次核心 Agent Skill（Codex / Claude Code / Cursor / Antigravity 自动识别）
-npx skills add https://github.com/daniel-style/featflow --skill featflow -g
+# 2. 一键同步内置 Agent Skills 到全局（离线、与 CLI 版本严格一致，自动覆盖 ~/.agents、~/.claude、~/.codex、~/.cursor）
+featflow skills install
 
-# 可选：按需同时全局安装 GitHub Issues 与回归守卫 Skill
-npx skills add https://github.com/daniel-style/featflow --skill featflow-issues featflow-regression -g
+# 备选：也可通过 skills.sh CLI 从 GitHub 安装
+npx skills add https://github.com/daniel-style/featflow --skill featflow -g
 ```
 
 在**任意** Git 仓库里立即可用（0 文件入侵）：
@@ -71,10 +71,10 @@ featflow finish feat/oauth-pkce
 featflow init --minimal
 ```
 
-随时升级全局 CLI，或在未安装时通过带 scope 的包名临时执行：
+随时一条命令同步升级全局 CLI 与全局 Skills，或在未安装时通过带 scope 的包名临时执行：
 
 ```bash
-npm install -g @danielstyle/featflow@latest
+npm install -g @danielstyle/featflow@latest && featflow skills install
 # 未安装时临时运行（需带 @danielstyle/ scope）：
 npx @danielstyle/featflow status
 ```
@@ -84,18 +84,23 @@ npx @danielstyle/featflow status
 ```bash
 npm install -D @danielstyle/featflow
 
-# 交互式初始化向导：TTY 下带方向键单选与多选勾选框，手动勾选护栏模块和要安装的 Agent Hooks
+# 交互式初始化向导：TTY 下带方向键单选与多选勾选框（默认复用全局 Skills，缺失时交互引导一键同步）
 npx featflow init
 
-# 或者一条命令直接开启全家桶（600 行代码限制 + pre-commit 兜底 + 回归守卫 + Issues 闭环 + Codex 只读子代理 + 四大 Agent Hooks）：
+# 一条命令开启全家桶（600 行代码限制 + pre-commit 兜底 + 回归守卫 + Issues 闭环 + Codex 只读子代理 + 四大 Agent Hooks）：
 npx featflow init --preset full --yes
+
+# 如团队希望把 .agents/skills/ 一并提交入库（新人无需全局安装 Skill），显式加上 --with-repo-skills：
+npx featflow init --preset full --with-repo-skills --yes
 
 # 已有项目无损升级（保留原配置，增量合并新 hooks / 回归账本 / 行数预算并自动生成历史行数基线）：
 npx featflow init --merge --with-all-hooks --with-size-budget --with-regression
 
-# 后续升级并一键同步托管 Skill、模板、钩子与 AGENTS.md 块：
+# 后续升级并一键同步项目内模板、钩子与 AGENTS.md 块（若项目内置了 Skill 也会同步）：
 npm install -D @danielstyle/featflow@latest && npx featflow sync
 ```
+
+> 提示：四大 AI Coding Agent Hooks（`.agents/hooks.json`、`.claude/settings.json`、`.codex/config.toml`、`.cursor/hooks.json`）会直接调用 `PATH` 上的 `featflow hook ...`，因此即便项目内已装 `devDependency`，也建议本机全局安装一次 `npm install -g @danielstyle/featflow`，确保所有 worktree 下无缝触发。`featflow init` 与 `featflow doctor` 会自动体检 CLI 与全局 Skill 的就绪状态。
 
 `featflow init` 默认会用 `<!-- FEATFLOW_START --> ... <!-- FEATFLOW_END -->` 托管块无损写入项目的 `AGENTS.md` / `CLAUDE.md`（可用 `--no-agent-docs` 跳过），后续升级可通过 `featflow sync` 一键同步。
 
@@ -138,9 +143,10 @@ main (发布分支，受保护)
 | 命令 | 说明 |
 | --- | --- |
 | `featflow new <slug>` | 使用项目模板或 `featflow` 内置模板新建 feature（或 `--program`）记录，自动填入时间戳、`owner` 与分支；加 `--local` 存到 `.featflow/features/` 并写入 `.git/info/exclude` 实现零入侵。 |
+| `featflow skills <install\|status\|uninstall>` | 直接从已安装的 `@danielstyle/featflow` 包离线安装/更新/体检全局 Agent Skills（`featflow`、`featflow-issues`、`featflow-regression`），自动同步到 `~/.agents/skills/` 及已检测的 `~/.claude/skills/`、`~/.codex/skills/`、`~/.cursor/skills/`。 |
 | `featflow hooks <install\|uninstall\|status>` | 管理 Git hooks：`--local`（默认）在 `.git/hooks/` 中无损增删托管块，保留已有自定义 hook 且不改仓库文件；`--repo` 生成入库的 `.githooks/`。 |
-| `featflow init` | 自动探测项目配置、无损注入 `AGENTS.md`/`CLAUDE.md` 托管块，并在 TTY 下提供方向键单选与空格多选勾选框让用户勾选护栏模块和四大 Agent Hooks。支持 `--preset <minimal\|standard\|full>`、`--minimal`、`--merge`（老项目无损增量升级，配合 `--with-size-budget` 自动生成历史行数基线）、`--with-codex-agents`、`--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>` 与 `--yes`。 |
-| `featflow sync` | 从当前安装的 `featflow` 同步更新 Skill、模板、`.githooks/` 与 `AGENTS.md`/`CLAUDE.md` 托管块，不改动 `.featflow.json`、已有记录及托管块外的自定义文档。支持 `--check` 放进 CI 防漂移、`--only skill,issues-skill,regression-skill,templates,githooks,agent-docs` 按需同步。 |
+| `featflow init` | 自动探测项目配置、无损注入 `AGENTS.md`/`CLAUDE.md` 托管块、体检全局 Skill 与 CLI 就绪状态，并在 TTY 下提供方向键单选与多选勾选框。默认直接复用全局 Skills（需入库可显式加 `--with-repo-skills`，非交互自动同步全局可加 `--install-global-skills`）。支持 `--preset <minimal\|standard\|full>`、`--minimal`、`--merge`、`--with-codex-agents`、`--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>` 与 `--yes`。 |
+| `featflow sync` | 从当前安装的 `featflow` 同步更新项目内模板、`.githooks/`、`AGENTS.md`/`CLAUDE.md` 托管块，以及已入库（或显式 `--with-repo-skills`）的项目级 Skill，不改动 `.featflow.json`、已有记录及托管块外自定义文档。支持 `--check` 放进 CI 防漂移、`--only skill,issues-skill,regression-skill,templates,githooks,agent-docs` 按需同步。 |
 | `featflow setup [branch]` | 初始化个人开发分支（`developer-branch` 模式）、自动 fetch 远端分支、按需引导创建缺失的集成分支（`--bootstrap-integration`）并安全配置 Git hooks。 |
 | `featflow status` | 查看当前模式、分支状态、所有 worktree、进行中/暂停中的 feature 记录和下一步建议。 |
 | `featflow worktree <branch>` | 为任务分支创建独立 worktree，并自动执行 `.featflow.json` 中配置的 `postWorktreeCreate` 命令。 |

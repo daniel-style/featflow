@@ -278,7 +278,7 @@ export function evaluateUserPrompt(config, payload) {
 
   if (/feature|plan|workflow|worktree|milestone|roadmap|refactor|implement|迁移|重构|计划|工作流|功能|实现/.test(lower)) {
     reminders.push(
-      `For substantial or write-oriented work, follow the featflow skill (\`.agents/skills/featflow/SKILL.md\`): complete read-only discovery, present a concrete plan, wait for approval, and work in a dedicated worktree (\`featflow worktree\`).`,
+      `For substantial or write-oriented work, follow the \`featflow\` skill: complete read-only discovery, present a concrete plan, wait for approval, and work in a dedicated worktree (\`featflow worktree\`).`,
     );
   }
 
@@ -300,7 +300,7 @@ export function evaluateUserPrompt(config, payload) {
     )
   ) {
     reminders.push(
-      "For GitHub Issues (filing with prefixes/screenshots or claiming & reviewing), follow `.agents/skills/featflow-issues/SKILL.md` and use `featflow issue create|list|view|claim|review|release` (do not create an Issue for plain direct fix requests).",
+      "For GitHub Issues (filing with prefixes/screenshots or claiming & reviewing), follow the `featflow-issues` skill and use `featflow issue create|list|view|claim|review|release` (do not create an Issue for plain direct fix requests).",
     );
   }
 

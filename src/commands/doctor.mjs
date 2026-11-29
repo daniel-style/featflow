@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import {
@@ -11,6 +10,11 @@ import {
 import { loadConfig } from "../config.mjs";
 import { commandExists, findGitCommonDir, findRepoRoot, gitConfigGet, localBranchExists } from "../git.mjs";
 import { validateActiveFeaturePlan } from "../plan.mjs";
+import {
+  inspectCliAvailability,
+  inspectSkillsStatus,
+  requiredSkillsForConfig,
+} from "../skills-manager.mjs";
 import { inspectCodegraphState } from "./codegraph.mjs";
 import { inspectSyncState } from "./sync.mjs";
 
@@ -18,30 +22,10 @@ const usage = `
 Usage:
   featflow doctor
 
-Checks Git, .featflow.json, feature templates, skill installation (repo or global),
-managed AGENTS.md / CLAUDE.md blocks, Git hooks, and active feature plan health.
+Checks Git, featflow CLI availability, .featflow.json, feature templates,
+global/repo Agent Skills (including drift & shadowing), managed AGENTS.md /
+CLAUDE.md blocks, Git & AI agent hooks, and active feature plan health.
 `.trim();
-
-function findGlobalSkillPath() {
-  const home = process.env.FEATFLOW_HOME || os.homedir();
-  if (!home) {
-    return null;
-  }
-  const candidates = [
-    path.join(home, ".agents", "skills", "featflow", "SKILL.md"),
-    path.join(home, ".claude", "skills", "featflow", "SKILL.md"),
-    path.join(home, ".codex", "skills", "featflow", "SKILL.md"),
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      const display = candidate.startsWith(home)
-        ? `~${candidate.slice(home.length).replaceAll("\\", "/")}`
-        : candidate;
-      return { fullPath: candidate, display };
-    }
-  }
-  return null;
-}
 
 export async function runDoctor(argv) {
   if (argv.includes("-h") || argv.includes("--help")) {
@@ -64,6 +48,27 @@ export async function runDoctor(argv) {
     add("FAIL", "Git repository", "Not inside a Git repository.");
     printChecks(checks);
     process.exit(1);
+  }
+
+  const configuredAgentHooks = [];
+  if (existsSync(path.join(repoRoot, ".agents", "hooks.json"))) configuredAgentHooks.push("antigravity");
+  if (existsSync(path.join(repoRoot, ".claude", "settings.json"))) configuredAgentHooks.push("claude-code");
+  if (existsSync(path.join(repoRoot, ".codex", "config.toml"))) configuredAgentHooks.push("codex");
+  if (existsSync(path.join(repoRoot, ".cursor", "hooks.json"))) configuredAgentHooks.push("cursor");
+
+  const cliState = inspectCliAvailability(repoRoot);
+  if (cliState.onPath) {
+    add("PASS", "featflow CLI", "available on PATH");
+  } else if (configuredAgentHooks.length > 0) {
+    add(
+      "WARN",
+      "featflow CLI",
+      "not on PATH (configured AI agent hooks invoke `featflow hook ...` directly; run `npm install -g @danielstyle/featflow`)",
+    );
+  } else if (cliState.localBin || cliState.mainLocalBin) {
+    add("PASS", "featflow CLI", "available via local node_modules/.bin/featflow");
+  } else {
+    add("INFO", "featflow CLI", "not on PATH (install globally via `npm install -g @danielstyle/featflow` for direct shell/hook usage)");
   }
 
   let loaded;
@@ -96,18 +101,55 @@ export async function runDoctor(argv) {
     add("PASS", "Feature template", "using built-in template (global/minimal mode)");
   }
 
-  const repoSkillPath = path.join(repoRoot, ".agents", "skills", "featflow", "SKILL.md");
-  const hasRepoSkill = existsSync(repoSkillPath);
-  const globalSkill = hasRepoSkill ? null : findGlobalSkillPath();
-  if (hasRepoSkill) {
-    add("PASS", "Agent Skill", ".agents/skills/featflow/SKILL.md");
-  } else if (globalSkill) {
-    add("PASS", "Agent Skill", `global (${globalSkill.display})`);
+  const requiredSkills = requiredSkillsForConfig(config);
+  const ensureAgents = [
+    "agents",
+    ...(configuredAgentHooks.includes("claude-code") ? ["claude-code"] : []),
+    ...(configuredAgentHooks.includes("codex") ? ["codex"] : []),
+    ...(configuredAgentHooks.includes("cursor") ? ["cursor"] : []),
+  ];
+  const skillReport = inspectSkillsStatus({
+    repoRoot,
+    skillNames: requiredSkills,
+    ensureAgents,
+  });
+
+  const allInRepo = skillReport.skills.every((s) => s.hasRepoCopy);
+  if (allInRepo) {
+    add("PASS", "Agent Skill", `repo (.agents/skills/: ${requiredSkills.join(", ")})`);
+    const staleShadows = skillReport.skills.filter((s) => s.repoStaleShadow).map((s) => s.name);
+    if (staleShadows.length > 0) {
+      add(
+        "WARN",
+        "Skill precedence",
+        `repo .agents/skills/ (${staleShadows.join(", ")}) is outdated and shadows global skills (run \`featflow sync\` or remove repo copies to follow global updates)`,
+      );
+    } else if (skillReport.shadowedSkills.length > 0) {
+      add(
+        "INFO",
+        "Skill precedence",
+        `repo .agents/skills/ (${skillReport.shadowedSkills.join(", ")}) takes precedence over global skills in this repo`,
+      );
+    }
+  } else if (skillReport.allGlobalReady) {
+    add(
+      "PASS",
+      "Agent Skill",
+      `global (${requiredSkills.join(", ")} in ${skillReport.targets.map((t) => t.displayDir).join(", ")})`,
+    );
   } else {
+    const parts = [];
+    if (skillReport.missingSkills.length > 0) {
+      parts.push(`missing: ${skillReport.missingSkills.join(", ")}`);
+    }
+    if (skillReport.driftedSkills.length > 0) {
+      parts.push(`outdated: ${skillReport.driftedSkills.join(", ")}`);
+    }
+    const pending = [...new Set([...skillReport.missingSkills, ...skillReport.driftedSkills])];
     add(
       "WARN",
       "Agent Skill",
-      "not found in repo or global skill dirs (run `npx skills add https://github.com/daniel-style/featflow --skill featflow -g` or `featflow init`)",
+      `${parts.join("; ")} (run \`featflow skills install\` or \`npx skills add https://github.com/daniel-style/featflow --skill ${pending.join(" ")} -g\`)`,
     );
   }
 
@@ -135,6 +177,7 @@ export async function runDoctor(argv) {
     }
   }
 
+  const hasRepoSkill = existsSync(path.join(repoRoot, ".agents", "skills", "featflow", "SKILL.md"));
   const hasIssuesSkill = existsSync(path.join(repoRoot, ".agents", "skills", "featflow-issues", "SKILL.md"));
   const hasRegressionSkill = existsSync(path.join(repoRoot, ".agents", "skills", "featflow-regression", "SKILL.md"));
   if (config.issues) {
@@ -158,11 +201,6 @@ export async function runDoctor(argv) {
     );
   }
 
-  const configuredAgentHooks = [];
-  if (existsSync(path.join(repoRoot, ".agents", "hooks.json"))) configuredAgentHooks.push("antigravity");
-  if (existsSync(path.join(repoRoot, ".claude", "settings.json"))) configuredAgentHooks.push("claude-code");
-  if (existsSync(path.join(repoRoot, ".codex", "config.toml"))) configuredAgentHooks.push("codex");
-  if (existsSync(path.join(repoRoot, ".cursor", "hooks.json"))) configuredAgentHooks.push("cursor");
   if (configuredAgentHooks.length > 0) {
     add("PASS", "AI Agent hooks", configuredAgentHooks.join(", "));
   } else {
@@ -180,10 +218,10 @@ export async function runDoctor(argv) {
   if (hasRepoSkill) {
     syncGroups.add("skill");
   }
-  if (hasIssuesSkill || (Boolean(config.issues) && (hasRepoSkill || hasRepoTemplates))) {
+  if (hasIssuesSkill || (Boolean(config.issues) && hasRepoSkill)) {
     syncGroups.add("issues-skill");
   }
-  if (hasRegressionSkill) {
+  if (hasRegressionSkill || (Boolean(config.regression) && hasRepoSkill)) {
     syncGroups.add("regression-skill");
   }
   if (hasRepoTemplates) {

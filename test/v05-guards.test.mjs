@@ -196,7 +196,7 @@ describe("featflow v0.5 guards: changed-files, size-check, hooks, regression, ve
       const { repo } = fixture;
       mustRun(
         process.execPath,
-        [CLI, "init", "--yes", "--no-hooks", "--with-size-budget", "--with-regression", "--with-codex-agents"],
+        [CLI, "init", "--yes", "--no-hooks", "--with-size-budget", "--with-regression", "--with-codex-agents", "--with-repo-skills"],
         repo,
       );
       assert.equal(existsSync(path.join(repo, ".agents", "skills", "featflow-regression", "SKILL.md")), true);

@@ -27,9 +27,9 @@ Install `featflow` **once globally** and adapt its footprint per repository — 
 
 | Mode | Footprint in target repo | Best for |
 | --- | --- | --- |
-| **1. Zero-Footprint Global (Recommended)** | **0 files** (uses built-in templates via `featflow new --local` and `.git/hooks/` via `featflow hooks install --local`) | Personal repos, Python/Go/Rust repos, contributing to external OSS repos without touching tracked files |
-| **2. Lightweight (`featflow init --minimal`)** | **`.featflow.json` + managed `AGENTS.md` block + local `.git/hooks/`** (no `package.json`, lockfile, or boilerplate dirs) | Multi-repo developers and teams who install `featflow` once globally and want one-command auto-detected onboarding |
-| **3. Team Embedded (`devDependency`)** | `package.json` + `.featflow.json` + `AGENTS.md` block + synced Skill/templates/`.githooks/` + CI `featflow sync --check` | Large JS/TS teams requiring identical locked versions across all contributors and CI |
+| **1. Zero-Footprint Global (Recommended)** | **0 files** (global Skills via `featflow skills install`, built-in templates via `featflow new --local`, `.git/hooks/` via `featflow hooks install --local`) | Personal repos, Python/Go/Rust repos, contributing to external OSS repos without touching tracked files |
+| **2. Project Workflow (`featflow init` / `--minimal`)** | **Project config & hooks only** (`.featflow.json` + managed `AGENTS.md` block + hooks/templates; **reuses global Skills** so updates never drift or get shadowed) | Solo & multi-repo developers wanting full guardrails (`fileSizeBudget`, Regression Guardian, Issues, 4 AI agent hooks) without duplicating `SKILL.md` into every repo |
+| **3. Team Repo-Locked (`--with-repo-skills`)** | `package.json` + `.featflow.json` + `AGENTS.md` block + embedded `.agents/skills/` + templates/`.githooks/` + CI `featflow sync --check` | Teams requiring zero global setup for new contributors with every Skill and template locked in Git |
 
 ---
 
@@ -41,11 +41,11 @@ Install `featflow` **once globally** and adapt its footprint per repository — 
 # 1. Install the CLI globally once from npm
 npm install -g @danielstyle/featflow
 
-# 2. Install the core Agent Skill globally once (Codex, Claude Code, Cursor, Antigravity)
-npx skills add https://github.com/daniel-style/featflow --skill featflow -g
+# 2. Sync bundled Agent Skills globally once (offline, version-matched across ~/.agents, ~/.claude, ~/.codex, ~/.cursor)
+featflow skills install
 
-# Optional: also install the GitHub Issues & Regression Guardian Skills globally
-npx skills add https://github.com/daniel-style/featflow --skill featflow-issues featflow-regression -g
+# Alternative: install via the skills.sh CLI from GitHub
+npx skills add https://github.com/daniel-style/featflow --skill featflow -g
 ```
 
 Use immediately inside **any** Git repository (zero repo files modified):
@@ -71,10 +71,10 @@ Want one-command project onboarding (auto-detected `baseBranch`, `productPaths`,
 featflow init --minimal
 ```
 
-Upgrade the global CLI anytime (or run one-off commands without installing via the scoped package name):
+Upgrade the global CLI & global Skills anytime in one line (or run one-off commands without installing via the scoped package name):
 
 ```bash
-npm install -g @danielstyle/featflow@latest
+npm install -g @danielstyle/featflow@latest && featflow skills install
 # One-off without global/local install:
 npx @danielstyle/featflow status
 ```
@@ -84,18 +84,23 @@ npx @danielstyle/featflow status
 ```bash
 npm install -D @danielstyle/featflow
 
-# Interactive wizard with arrow-key single-select & multi-select checkboxes (guardrails + AI agent hooks):
+# Interactive wizard with arrow-key single-select & multi-select checkboxes (uses global Skills by default):
 npx featflow init
 
-# Or one-command full bundle (size budget + pre-commit guard + Regression Guardian + Issues + Codex subagents + all 4 AI agent hooks):
+# One-command full bundle (size budget + pre-commit guard + Regression Guardian + Issues + Codex subagents + all 4 AI agent hooks):
 npx featflow init --preset full --yes
 
-# Or non-destructively upgrade an existing repo (adds universal agent hooks, regression ledger, and auto-generates legacy file-size baseline):
+# Need repo-locked .agents/skills/ so teammates don't have to install global Skills? Opt in explicitly:
+npx featflow init --preset full --with-repo-skills --yes
+
+# Non-destructively upgrade an existing repo (adds universal agent hooks, regression ledger, and auto-generates legacy file-size baseline):
 npx featflow init --merge --with-all-hooks --with-size-budget --with-regression
 
-# Upgrade later and sync managed skills, templates, hooks, and AGENTS.md blocks:
+# Upgrade later and sync managed templates, hooks, AGENTS.md blocks (and repo skills if embedded):
 npm install -D @danielstyle/featflow@latest && npx featflow sync
 ```
+
+> Tip: AI coding-agent hooks (`.agents/hooks.json`, `.claude/settings.json`, `.codex/config.toml`, `.cursor/hooks.json`) invoke `featflow hook ...` from `PATH`. Even in team repos with `devDependencies`, installing `@danielstyle/featflow` globally once ensures hooks work seamlessly across all worktrees. `featflow init` and `featflow doctor` automatically verify both CLI and global Skill readiness.
 
 `featflow init` automatically injects a non-destructive `<!-- FEATFLOW_START --> ... <!-- FEATFLOW_END -->` workflow block into `AGENTS.md` / `CLAUDE.md` (opt out with `--no-agent-docs`) and keeps it synced via `featflow sync`.
 
@@ -138,9 +143,10 @@ main (release, protected)
 | Command | Description |
 | --- | --- |
 | `featflow new <slug> [options]` | Create a feature (or `--program`) record from the repo template or `featflow`'s built-in template, auto-filling timestamps, `owner`, and branch. Pass `--local` to store under `.featflow/features/` (excluded via `.git/info/exclude`, zero tracked files). |
+| `featflow skills <install\|status\|uninstall>` | Install, inspect, or uninstall global Agent Skills (`featflow`, `featflow-issues`, `featflow-regression`) directly from the installed package into `~/.agents/skills/` and detected `~/.claude/skills/`, `~/.codex/skills/`, `~/.cursor/skills/` (offline, always version-matched with your CLI). |
 | `featflow hooks <install\|uninstall\|status>` | Manage Git hooks: `--local` (default) adds/removes fenced blocks inside `.git/hooks/` without modifying repo files or overwriting custom hooks; `--repo` installs tracked `.githooks/`. |
-| `featflow init [options]` | Auto-detect repo config, inject managed `AGENTS.md`/`CLAUDE.md` block, and interactively pick guardrails & AI coding-agent hooks with arrow-key single/multi-select prompts. Supports `--preset <minimal\|standard\|full>`, `--minimal`, `--merge` (non-destructive upgrade of existing repos with auto legacy size baseline when `--with-size-budget` is enabled), `--with-codex-agents`, `--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>`, and `--yes`. |
-| `featflow sync [options]` | Sync managed Skills, feature templates, `.githooks/`, and `AGENTS.md`/`CLAUDE.md` blocks from the installed `featflow` version without modifying `.featflow.json`, feature records, or custom doc content. Pass `--check` in CI to fail on drift, or `--only skill,issues-skill,regression-skill,templates,githooks,agent-docs`. |
+| `featflow init [options]` | Auto-detect repo config, inject managed `AGENTS.md`/`CLAUDE.md` block, check global Skills & CLI readiness, and interactively pick guardrails & AI coding-agent hooks with arrow-key single/multi-select prompts. Reuses global Skills by default (pass `--with-repo-skills` to embed `.agents/skills/` in the repo, or `--install-global-skills` to auto-sync global skills). Supports `--preset <minimal\|standard\|full>`, `--minimal`, `--merge`, `--with-codex-agents`, `--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>`, and `--yes`. |
+| `featflow sync [options]` | Sync repo-managed templates, `.githooks/`, `AGENTS.md`/`CLAUDE.md` blocks, and repo-embedded Skills (when present or opted in via `--with-repo-skills`) without modifying `.featflow.json`, feature records, or custom doc content. Pass `--check` in CI to fail on drift, or `--only skill,issues-skill,regression-skill,templates,githooks,agent-docs`. |
 | `featflow setup [dev-branch]` | Configure personal developer branch (in `developer-branch` mode), auto-fetch remote branches, optionally bootstrap a missing integration branch (`--bootstrap-integration`), and safely enable Git hooks without clobbering Husky/Lefthook. |
 | `featflow status` | Inspect workflow mode, branch/remote status, all worktrees, active/paused feature records, and next recommended step. |
 | `featflow worktree <branch> [path] [base]` | Create a typed task branch in a dedicated sibling worktree and run configured `postWorktreeCreate` commands. |

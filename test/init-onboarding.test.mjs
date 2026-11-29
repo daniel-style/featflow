@@ -207,11 +207,12 @@ describe("smart featflow init onboarding", () => {
     try {
       const { repo } = fixture;
       mkdirSync(path.join(repo, "src"), { recursive: true });
-      mkdirSync(path.join(fakeHome, ".agents", "skills", "featflow"), { recursive: true });
-      writeFileSync(path.join(fakeHome, ".agents", "skills", "featflow", "SKILL.md"), "# global skill\n");
+      const skillInstall = featflow(["skills", "install", "--only", "featflow"], repo, { env: { FEATFLOW_HOME: fakeHome } });
+      assert.equal(skillInstall.status, 0, skillInstall.stderr);
 
-      const initRes = featflow(["init", "--minimal"], repo);
+      const initRes = featflow(["init", "--minimal"], repo, { env: { FEATFLOW_HOME: fakeHome } });
       assert.equal(initRes.status, 0, initRes.stderr);
+      assert.match(initRes.stdout, /Global skills ready: featflow/);
       assert.equal(existsSync(path.join(repo, ".featflow.json")), true);
       assert.equal(existsSync(path.join(repo, "AGENTS.md")), true);
       assert.equal(existsSync(path.join(repo, ".git", "hooks", "pre-commit")), true);
@@ -309,6 +310,7 @@ describe("smart featflow init onboarding", () => {
       mkdirSync(path.join(repo, "src"), { recursive: true });
       mkdirSync(path.join(repo, ".claude"), { recursive: true });
 
+      const fakeHome = path.join(ttyFixture.parent, "home");
       // Answers:
       // 1. profile -> minimal
       // 2. mode -> Enter (accept detected default: developer-branch since dev exists)
@@ -316,9 +318,10 @@ describe("smart featflow init onboarding", () => {
       // 4. Claude Code hooks -> Enter (Y, since .claude/ exists)
       // 5. Set up personal developer branch now? -> Enter (Y)
       // 6. Personal developer branch name [alice]: -> Enter (alice)
+      // 7. Global skills missing -> Enter (Yes, sync global skills into fakeHome)
       const res = featflow(["init", "--local-only"], repo, {
-        env: { FEATFLOW_FORCE_TTY: "1" },
-        input: "minimal\n\n\n\n\n\n",
+        env: { FEATFLOW_FORCE_TTY: "1", FEATFLOW_HOME: fakeHome },
+        input: "minimal\n\n\n\n\n\n\n",
       });
       assert.equal(res.status, 0, res.stderr);
       assert.match(res.stdout, /Detected repository environment:/);
@@ -328,6 +331,8 @@ describe("smart featflow init onboarding", () => {
       assert.equal(existsSync(path.join(repo, ".git", "hooks", "pre-commit")), true);
       assert.equal(existsSync(path.join(repo, "AGENTS.md")), true);
       assert.equal(existsSync(path.join(repo, "features")), false);
+      assert.equal(existsSync(path.join(fakeHome, ".agents", "skills", "featflow", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(fakeHome, ".claude", "skills", "featflow", "SKILL.md")), true);
     } finally {
       rmSync(ttyFixture.parent, { force: true, recursive: true });
     }

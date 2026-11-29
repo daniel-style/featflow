@@ -82,7 +82,7 @@ describe("featflow CLI end-to-end workflows", () => {
 
       mustFeatflow(["init", "--mode", "trunk", "--with-githooks"], repo);
       assert.equal(existsSync(path.join(repo, ".featflow.json")), true);
-      assert.equal(existsSync(path.join(repo, ".agents", "skills", "featflow", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(repo, ".agents", "skills", "featflow", "SKILL.md")), false);
       assert.equal(existsSync(path.join(repo, "features", "_template.md")), true);
       assert.equal(existsSync(path.join(repo, ".githooks", "pre-commit")), true);
 
@@ -319,6 +319,7 @@ describe("featflow CLI end-to-end workflows", () => {
     try {
       const { parent, repo } = fixture;
 
+      const fakeHome = path.join(parent, "home");
       // Interactive init on a repo with origin/main only (no origin/dev yet):
       // 1. profile -> minimal
       // 2. mode -> developer-branch
@@ -327,9 +328,10 @@ describe("featflow CLI end-to-end workflows", () => {
       // 5. set up personal dev branch now -> Enter (Yes)
       // 6. personal developer branch name [alice] -> Enter (alice)
       // 7. integration branch origin/dev does not exist yet -> Enter (create-and-push)
+      // 8. global skills missing -> Enter (Yes)
       const initRes = featflow(["init"], repo, {
-        env: { FEATFLOW_FORCE_TTY: "1" },
-        input: "minimal\ndeveloper-branch\nlocal\n\n\n\n\n",
+        env: { FEATFLOW_FORCE_TTY: "1", FEATFLOW_HOME: fakeHome },
+        input: "minimal\ndeveloper-branch\nlocal\n\n\n\n\n\n",
       });
       assert.equal(initRes.status, 0, initRes.stderr);
       assert.match(initRes.stdout, /Developer branch configured: alice \(bootstrapped origin\/dev/);

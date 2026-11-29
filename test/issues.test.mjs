@@ -466,8 +466,8 @@ describe("featflow issue CLI end-to-end", () => {
       mustRun("git", ["add", "."], repoDir);
       mustRun("git", ["commit", "-m", "initial"], repoDir);
 
-      // init --with-issues scaffolds .featflow.json issues block + featflow-issues SKILL.md
-      mustRun(process.execPath, [CLI, "init", "--yes", "--with-issues", "--no-hooks"], repoDir);
+      // init --with-issues --with-repo-skills scaffolds .featflow.json issues block + repo featflow-issues SKILL.md
+      mustRun(process.execPath, [CLI, "init", "--yes", "--with-issues", "--with-repo-skills", "--no-hooks"], repoDir);
       const cfg = JSON.parse(readFileSync(path.join(repoDir, ".featflow.json"), "utf8"));
       assert.equal(cfg.issues.provider, "github");
       assert.equal(cfg.issues.assetsRepo, null);

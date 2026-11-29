@@ -281,8 +281,9 @@ describe("featflow v0.6 universal hooks, pre-commit size guard, preset full, --m
     assert.deepEqual(parseMultiSelectInput("none", choices), []);
     assert.deepEqual(parseMultiSelectInput("1,4", choices), ["antigravity", "cursor"]);
 
-    // 2. Fresh repo: featflow init --preset full --yes
+    // 2. Fresh repo: featflow init --preset full --yes (global-first: no .agents/skills/ pollution in repo!)
     const fullFixture = createRepo("preset-full");
+    const fullFakeHome = mkdtempSync(path.join(tmpdir(), "featflow-v06-home-"));
     try {
       const { repo } = fullFixture;
       mkdirSync(path.join(repo, "src"), { recursive: true });
@@ -290,16 +291,23 @@ describe("featflow v0.6 universal hooks, pre-commit size guard, preset full, --m
       mustRun("git", ["add", "."], repo);
       mustRun("git", ["commit", "-m", "legacy"], repo);
 
-      const res = run(process.execPath, [CLI, "init", "--preset", "full", "--yes"], repo);
+      const res = run(process.execPath, [CLI, "init", "--preset", "full", "--install-global-skills", "--yes"], repo, {
+        env: { FEATFLOW_HOME: fullFakeHome },
+      });
       assert.equal(res.status, 0, res.stderr);
       assert.equal(existsSync(path.join(repo, ".agents", "hooks.json")), true);
       assert.equal(existsSync(path.join(repo, ".claude", "settings.json")), true);
       assert.equal(existsSync(path.join(repo, ".codex", "config.toml")), true);
       assert.equal(existsSync(path.join(repo, ".cursor", "hooks.json")), true);
       assert.equal(existsSync(path.join(repo, ".codex", "agents", "codebase-locator.toml")), true);
-      assert.equal(existsSync(path.join(repo, ".agents", "skills", "featflow", "SKILL.md")), true);
-      assert.equal(existsSync(path.join(repo, ".agents", "skills", "featflow-issues", "SKILL.md")), true);
-      assert.equal(existsSync(path.join(repo, ".agents", "skills", "featflow-regression", "SKILL.md")), true);
+      // Global-first default: repo stays free of duplicate .agents/skills/, while global skills are synced across all 4 agent dirs!
+      assert.equal(existsSync(path.join(repo, ".agents", "skills")), false);
+      assert.equal(existsSync(path.join(fullFakeHome, ".agents", "skills", "featflow", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(fullFakeHome, ".agents", "skills", "featflow-issues", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(fullFakeHome, ".agents", "skills", "featflow-regression", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(fullFakeHome, ".claude", "skills", "featflow", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(fullFakeHome, ".codex", "skills", "featflow", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(fullFakeHome, ".cursor", "skills", "featflow", "SKILL.md")), true);
       assert.equal(existsSync(path.join(repo, "context", "regression-ledger.yml")), true);
       assert.equal(existsSync(path.join(repo, ".featflow-size-baseline.json")), true);
       assert.equal(existsSync(path.join(repo, ".githooks", "pre-commit")), true);
@@ -308,10 +316,14 @@ describe("featflow v0.6 universal hooks, pre-commit size guard, preset full, --m
       mustRun(process.execPath, [CLI, "size-check"], repo);
       mustRun(process.execPath, [CLI, "regression", "validate", "--strict"], repo);
       mustRun(process.execPath, [CLI, "sync", "--check"], repo);
-      const docOut = mustRun(process.execPath, [CLI, "doctor"], repo);
+      const docOut = mustRun(process.execPath, [CLI, "doctor"], repo, {
+        env: { FEATFLOW_HOME: fullFakeHome },
+      });
+      assert.match(docOut, /\[PASS\] Agent Skill: global/);
       assert.match(docOut, /\[PASS\] AI Agent hooks: antigravity, claude-code, codex, cursor/);
     } finally {
       rmSync(fullFixture.parent, { force: true, recursive: true });
+      rmSync(fullFakeHome, { force: true, recursive: true });
     }
 
     // 3. Existing repo non-destructive --merge preserves custom .featflow.json, custom AGENTS.md, and existing hooks
@@ -374,6 +386,7 @@ describe("featflow v0.6 universal hooks, pre-commit size guard, preset full, --m
     const ttyFixture = createRepo("tty-multiselect");
     try {
       const { repo } = ttyFixture;
+      const fakeHome = path.join(ttyFixture.parent, "home");
       // Prompts for full trunk repo (no remote):
       // 1. profile -> Enter (full)
       // 2. branch mode -> Enter (trunk)
@@ -381,13 +394,17 @@ describe("featflow v0.6 universal hooks, pre-commit size guard, preset full, --m
       // 4. git hooks -> none
       // 5. workflow capabilities multi-select -> "1,2" (size-budget + regression)
       // 6. coding agent hooks multi-select -> "1,4" (antigravity + cursor)
+      // 7. global skills sync -> Enter (Yes)
       const ttyRes = run(process.execPath, [CLI, "init"], repo, {
-        env: { FEATFLOW_FORCE_TTY: "1" },
-        input: "\n\n\nnone\n1,2\n1,4\n",
+        env: { FEATFLOW_FORCE_TTY: "1", FEATFLOW_HOME: fakeHome },
+        input: "\n\n\nnone\n1,2\n1,4\n\n",
       });
       assert.equal(ttyRes.status, 0, ttyRes.stderr);
       assert.match(ttyRes.stdout, /Workflow guardrails & modules:/);
       assert.match(ttyRes.stdout, /AI Coding Agent Hooks:/);
+      assert.equal(existsSync(path.join(fakeHome, ".agents", "skills", "featflow", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(fakeHome, ".agents", "skills", "featflow-regression", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(fakeHome, ".cursor", "skills", "featflow", "SKILL.md")), true);
 
       const cfg = JSON.parse(readFileSync(path.join(repo, ".featflow.json"), "utf8"));
       assert.ok(cfg.fileSizeBudget);
@@ -405,15 +422,17 @@ describe("featflow v0.6 universal hooks, pre-commit size guard, preset full, --m
     const numSelectFixture = createRepo("tty-single-select");
     try {
       const { repo } = numSelectFixture;
+      const fakeHome = path.join(numSelectFixture.parent, "home");
       // 1. Setup profile -> "1" (full)
       // 2. Branch mode -> "2" (developer-branch)
       // 3. Git hooks -> "2" (local)
       // 4. Workflow capabilities -> "1" (size-budget)
       // 5. AI Coding Agent Hooks -> "1" (antigravity)
       // 6. Set up personal developer branch now? -> "2" (No)
+      // 7. Global skills sync -> "2" (No)
       const res = run(process.execPath, [CLI, "init"], repo, {
-        env: { FEATFLOW_FORCE_TTY: "1" },
-        input: "1\n2\n2\n1\n1\n2\n",
+        env: { FEATFLOW_FORCE_TTY: "1", FEATFLOW_HOME: fakeHome },
+        input: "1\n2\n2\n1\n1\n2\n2\n",
       });
       assert.equal(res.status, 0, res.stderr);
       assert.match(res.stdout, /Setup profile:/);
@@ -432,6 +451,7 @@ describe("featflow v0.6 universal hooks, pre-commit size guard, preset full, --m
     const defaultCapsFixture = createRepo("tty-default-all-caps");
     try {
       const { repo } = defaultCapsFixture;
+      const fakeHome = path.join(defaultCapsFixture.parent, "home");
       // 1. profile -> Enter (full)
       // 2. mode -> Enter (trunk)
       // 3. finish target -> Enter (merge)
@@ -439,9 +459,10 @@ describe("featflow v0.6 universal hooks, pre-commit size guard, preset full, --m
       // 5. workflow guardrails -> Enter (all 4 pre-checked!)
       // 6. issues assetsRepo -> Enter (skip)
       // 7. AI coding agent hooks -> Enter (none)
+      // 8. global skills sync -> Enter (Yes)
       const res = run(process.execPath, [CLI, "init"], repo, {
-        env: { FEATFLOW_FORCE_TTY: "1" },
-        input: "\n\n\nnone\n\n\n\n",
+        env: { FEATFLOW_FORCE_TTY: "1", FEATFLOW_HOME: fakeHome },
+        input: "\n\n\nnone\n\n\n\n\n",
       });
       assert.equal(res.status, 0, res.stderr);
       const cfg = JSON.parse(readFileSync(path.join(repo, ".featflow.json"), "utf8"));

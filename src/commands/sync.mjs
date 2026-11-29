@@ -27,6 +27,7 @@ Options:
   --check                  Verify managed files match the installed featflow version (exit 1 on drift).
   --dry-run                Print files that would be created or updated without writing.
   --only <groups>          Comma-separated subset: skill,issues-skill,regression-skill,templates,githooks,agent-docs.
+  --with-repo-skills       Include repo-embedded .agents/skills/ files even if not present yet.
   --with-issues-skill      Include .agents/skills/featflow-issues/SKILL.md even if issues is not configured yet.
   --skip-issues-skill      Skip .agents/skills/featflow-issues/SKILL.md even if issues is configured.
   --with-regression-skill  Include .agents/skills/featflow-regression/SKILL.md.
@@ -44,6 +45,7 @@ function parseArgs(argv) {
     check: false,
     dryRun: false,
     only: null,
+    withRepoSkills: false,
     withIssuesSkill: false,
     skipIssuesSkill: false,
     withRegressionSkill: false,
@@ -67,6 +69,10 @@ function parseArgs(argv) {
     }
     if (arg === "--dry-run") {
       options.dryRun = true;
+      continue;
+    }
+    if (arg === "--with-repo-skills") {
+      options.withRepoSkills = true;
       continue;
     }
     if (arg === "--with-issues-skill") {
@@ -143,23 +149,31 @@ function resolveGroups(options, repoRoot, config) {
   const hasRepoSkill = existsSync(path.join(repoRoot, ".agents", "skills", "featflow", "SKILL.md"));
   const hasIssuesSkill = existsSync(path.join(repoRoot, ".agents", "skills", "featflow-issues", "SKILL.md"));
   const hasRegressionSkill = existsSync(path.join(repoRoot, ".agents", "skills", "featflow-regression", "SKILL.md"));
-  const hasRepoTemplates = existsSync(path.join(repoRoot, config.featuresDir, "_template.md"));
+  const hasRepoTemplates =
+    existsSync(path.join(repoRoot, config.featuresDir, "_template.md")) ||
+    existsSync(path.join(repoRoot, config.featuresDir, "README.md")) ||
+    existsSync(path.join(repoRoot, config.featuresDir, "_program_template.md"));
   const hasGithooksDir = existsSync(path.join(repoRoot, ".githooks"));
   const managedAgentDocs = findManagedAgentDocs(repoRoot);
-  const isMinimalLayout = managedAgentDocs.length > 0 && !hasRepoSkill && !hasRepoTemplates;
+  const includeRepoSkills = options.withRepoSkills || hasRepoSkill;
 
   const groups = new Set();
-  if (!isMinimalLayout) {
+  if (includeRepoSkills) {
     groups.add("skill");
+  }
+  if (hasRepoTemplates) {
     groups.add("templates");
   }
   if (
     !options.skipIssuesSkill &&
-    (options.withIssuesSkill || hasIssuesSkill || (!isMinimalLayout && Boolean(config.issues)))
+    (options.withIssuesSkill || hasIssuesSkill || (includeRepoSkills && Boolean(config.issues)))
   ) {
     groups.add("issues-skill");
   }
-  if (!options.skipRegressionSkill && (options.withRegressionSkill || hasRegressionSkill)) {
+  if (
+    !options.skipRegressionSkill &&
+    (options.withRegressionSkill || hasRegressionSkill || (includeRepoSkills && Boolean(config.regression)))
+  ) {
     groups.add("regression-skill");
   }
   if (!options.skipGithooks && (options.withGithooks || hasGithooksDir)) {

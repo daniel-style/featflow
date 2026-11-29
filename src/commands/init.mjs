@@ -26,6 +26,13 @@ import {
 } from "../init-hooks.mjs";
 import { promptInteractiveOptions } from "../init-prompts.mjs";
 import { evaluateFileSizeBudget, updateFileSizeBaseline } from "../size-check.mjs";
+import {
+  inspectCliAvailability,
+  inspectSkillsStatus,
+  installGlobalSkills,
+  mapHookAgentsToSkillTargets,
+  requiredSkillsForConfig,
+} from "../skills-manager.mjs";
 import { createSmartPrompter, promptSingleSelect } from "../tui-select.mjs";
 import { configureGitHooksSafely, installLocalHooks } from "./hooks-cmd.mjs";
 import { setupDeveloperBranchWorkflow } from "./setup.mjs";
@@ -175,34 +182,37 @@ export async function runInit(argv) {
           skipped,
         );
       }
-
-      copyTemplateFile(
-        path.join(packageRoot, "skills", "featflow", "SKILL.md"),
-        path.join(repoRoot, ".agents", "skills", "featflow", "SKILL.md"),
-        options.force,
-        created,
-        skipped,
-      );
     }
 
     if (!options.minimal) {
-      if (options.withIssues) {
+      if (options.withRepoSkills) {
         copyTemplateFile(
-          path.join(packageRoot, "skills", "featflow-issues", "SKILL.md"),
-          path.join(repoRoot, ".agents", "skills", "featflow-issues", "SKILL.md"),
+          path.join(packageRoot, "skills", "featflow", "SKILL.md"),
+          path.join(repoRoot, ".agents", "skills", "featflow", "SKILL.md"),
           options.force,
           created,
           skipped,
         );
+        if (options.withIssues || config.issues) {
+          copyTemplateFile(
+            path.join(packageRoot, "skills", "featflow-issues", "SKILL.md"),
+            path.join(repoRoot, ".agents", "skills", "featflow-issues", "SKILL.md"),
+            options.force,
+            created,
+            skipped,
+          );
+        }
+        if (options.withRegression || config.regression) {
+          copyTemplateFile(
+            path.join(packageRoot, "skills", "featflow-regression", "SKILL.md"),
+            path.join(repoRoot, ".agents", "skills", "featflow-regression", "SKILL.md"),
+            options.force,
+            created,
+            skipped,
+          );
+        }
       }
       if (options.withRegression) {
-        copyTemplateFile(
-          path.join(packageRoot, "skills", "featflow-regression", "SKILL.md"),
-          path.join(repoRoot, ".agents", "skills", "featflow-regression", "SKILL.md"),
-          options.force,
-          created,
-          skipped,
-        );
         installInitialRegressionLedger(
           repoRoot,
           config.regression?.ledgerFile || DEFAULT_REGRESSION_CONFIG.ledgerFile,
@@ -332,6 +342,84 @@ export async function runInit(argv) {
       }
     }
 
+    let skillSummary = "";
+    let needsGlobalSkillInstall = false;
+    const requiredSkills = requiredSkillsForConfig(config);
+    const ensureSkillAgents = mapHookAgentsToSkillTargets(options);
+    if (!options.withRepoSkills) {
+      const skillReport = inspectSkillsStatus({
+        repoRoot,
+        skillNames: requiredSkills,
+        ensureAgents: ensureSkillAgents,
+      });
+      if (skillReport.allGlobalReady) {
+        skillSummary = `Global skills ready: ${requiredSkills.join(", ")} (${skillReport.targets.map((t) => t.displayDir).join(", ")})`;
+      } else {
+        const pendingNames = [...new Set([...skillReport.missingSkills, ...skillReport.driftedSkills])];
+        let shouldSyncGlobal = options.installGlobalSkills;
+        if (!shouldSyncGlobal && prompter) {
+          const answer = await promptSingleSelect(prompter, {
+            title: `Global skills need install/update (${pendingNames.join(", ")}). Sync now?`,
+            defaultId: "yes",
+            choices: [
+              {
+                id: "yes",
+                label: "Yes",
+                detail: `sync to ${skillReport.targets.map((t) => t.displayDir).join(", ")} (offline, matches CLI)`,
+                aliases: ["y", "true"],
+              },
+              {
+                id: "no",
+                label: "No",
+                detail: "skip for now (run `featflow skills install` later)",
+                aliases: ["n", "false"],
+              },
+            ],
+          });
+          shouldSyncGlobal = answer === "yes";
+        }
+        if (shouldSyncGlobal) {
+          const syncRes = installGlobalSkills({
+            skillNames: requiredSkills,
+            ensureAgents: ensureSkillAgents,
+          });
+          const touched = syncRes.installed.length + syncRes.updated.length;
+          skillSummary = `Synced global skills (${touched} file(s) across ${syncRes.targets.map((t) => t.displayDir).join(", ")})`;
+        } else {
+          needsGlobalSkillInstall = true;
+          notices.push(
+            [
+              `Global skills missing or outdated for this repo: ${pendingNames.join(", ")}.`,
+              "Run `featflow skills install` (offline, syncs all detected agents) or `npx skills add https://github.com/daniel-style/featflow --skill " +
+                requiredSkills.join(" ") +
+                " -g`.",
+            ].join("\n"),
+          );
+        }
+      }
+      if (skillReport.shadowedSkills.length > 0) {
+        notices.push(
+          `Existing repo-level .agents/skills/ copies detected (${skillReport.shadowedSkills.join(", ")}); they take precedence over global skills until removed or updated via \`featflow sync\`.`,
+        );
+      }
+    }
+
+    const cliState = inspectCliAvailability(repoRoot);
+    const hasAgentHooks =
+      options.withAntigravityHooks ||
+      options.withClaudeHooks ||
+      options.withCodexHooks ||
+      options.withCursorHooks;
+    const needsGlobalCli = !cliState.onPath && (hasAgentHooks || (!cliState.localBin && !cliState.mainLocalBin));
+    if (!cliState.onPath && hasAgentHooks) {
+      notices.push(
+        [
+          "[WARN] `featflow` CLI is not on your global PATH, while AI coding-agent hooks invoke `featflow hook ...` directly.",
+          "Install globally so hooks and agents work across all worktrees: npm install -g @danielstyle/featflow",
+        ].join("\n"),
+      );
+    }
+
     const actionVerb = options.merge && existingConfig ? "Upgraded" : "Initialized";
     const profileLabel = options.minimal ? "minimal" : options.preset || "full";
     console.log(`${actionVerb} featflow in ${repoRoot} (mode: ${config.mode}, profile: ${profileLabel})`);
@@ -356,6 +444,7 @@ export async function runInit(argv) {
     }
     if (ignoredAdded.length > 0) console.log(`Updated .gitignore with: ${ignoredAdded.join(", ")}`);
     if (hookNotice) console.log(`\n${hookNotice}`);
+    if (skillSummary) console.log(`\n${skillSummary}`);
     if (devSetupSummary) console.log(`\n${devSetupSummary}`);
     for (const notice of notices) console.log(`\n${notice}`);
 
@@ -366,6 +455,12 @@ export async function runInit(argv) {
 
     console.log("\nNext steps:");
     const steps = [];
+    if (needsGlobalCli) {
+      steps.push("Ensure featflow CLI is on PATH: npm install -g @danielstyle/featflow");
+    }
+    if (needsGlobalSkillInstall) {
+      steps.push("Sync global Agent Skills: featflow skills install");
+    }
     if (!options.merge && config.mode === "developer-branch" && !devSetupSummary) {
       steps.push("Run: featflow setup <your-branch-name>");
     }

@@ -19,6 +19,7 @@ import { runPrCleanup } from "../src/commands/pr-cleanup.mjs";
 import { runRegression } from "../src/commands/regression.mjs";
 import { runSetup } from "../src/commands/setup.mjs";
 import { runSizeCheck } from "../src/commands/size-check.mjs";
+import { runSkills } from "../src/commands/skills.mjs";
 import { runStatus } from "../src/commands/status.mjs";
 import { runSync } from "../src/commands/sync.mjs";
 import { runVerify } from "../src/commands/verify.mjs";
@@ -34,6 +35,7 @@ Usage:
 
 Commands:
   new           Create a feature or program record from repo or built-in template (--local for zero-footprint)
+  skills        Install/sync/inspect global Agent Skills across Antigravity, Claude Code, Codex, and Cursor
   hooks         Install/uninstall/inspect Git hooks (--local into .git/hooks/ or --repo into .githooks/)
   init          Auto-detect repo config, inject AGENTS.md block, and scaffold featflow (--minimal for lightweight)
   sync          Sync managed Skill, templates, .githooks, and AGENTS.md blocks (--check for CI)
@@ -62,6 +64,7 @@ Run "featflow <command> --help" for command-specific options.
 
 const commands = {
   new: runNew,
+  skills: runSkills,
   hooks: runHooks,
   init: runInit,
   sync: runSync,

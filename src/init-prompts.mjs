@@ -30,7 +30,7 @@ export async function promptInteractiveOptions(prompter, options, detected, repo
         title: "Setup profile",
         defaultId: "full",
         choices: [
-          { id: "full", label: "full", detail: "features/ templates, skills, guardrails & hooks", aliases: ["f"] },
+          { id: "full", label: "full", detail: "features/ templates, guardrails & hooks (uses global skills)", aliases: ["f"] },
           { id: "minimal", label: "minimal", detail: "lightweight (.featflow.json + AGENTS.md + local hooks)", aliases: ["m"] },
         ],
       });
@@ -118,13 +118,13 @@ export async function promptInteractiveOptions(prompter, options, detected, repo
         {
           id: "regression",
           label: "Regression Guardian",
-          detail: "regression-ledger.yml + impact check + Skill",
+          detail: "regression-ledger.yml + impact check",
           checked: Boolean(defaultCheckAll || options.withRegression || existingConfig?.regression),
         },
         {
           id: "issues",
           label: "GitHub Issues loop",
-          detail: "featflow issue CLI + featflow-issues Skill",
+          detail: "featflow issue CLI & GitHub workflow",
           checked: Boolean(defaultCheckAll || options.withIssues || existingConfig?.issues),
         },
         {

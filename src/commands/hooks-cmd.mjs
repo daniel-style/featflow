@@ -10,8 +10,11 @@ const BLOCK_END = "# <<< featflow managed hook <<<";
 const HOOK_SNIPPETS = {
   "pre-commit": [
     BLOCK_START,
+    '_ff_common_dir="$(git rev-parse --git-common-dir 2>/dev/null || true)"',
     'if [ -x "./node_modules/.bin/featflow" ]; then',
     "  ./node_modules/.bin/featflow policy pre-commit || exit $?",
+    'elif [ -n "$_ff_common_dir" ] && [ -x "$_ff_common_dir/../node_modules/.bin/featflow" ]; then',
+    '  "$_ff_common_dir/../node_modules/.bin/featflow" policy pre-commit || exit $?',
     "elif command -v featflow >/dev/null 2>&1; then",
     "  featflow policy pre-commit || exit $?",
     "fi",
@@ -19,8 +22,11 @@ const HOOK_SNIPPETS = {
   ].join("\n"),
   "pre-push": [
     BLOCK_START,
+    '_ff_common_dir="$(git rev-parse --git-common-dir 2>/dev/null || true)"',
     'if [ -x "./node_modules/.bin/featflow" ]; then',
     "  ./node_modules/.bin/featflow policy pre-push || exit $?",
+    'elif [ -n "$_ff_common_dir" ] && [ -x "$_ff_common_dir/../node_modules/.bin/featflow" ]; then',
+    '  "$_ff_common_dir/../node_modules/.bin/featflow" policy pre-push || exit $?',
     "elif command -v featflow >/dev/null 2>&1; then",
     "  featflow policy pre-push || exit $?",
     "fi",
@@ -28,8 +34,11 @@ const HOOK_SNIPPETS = {
   ].join("\n"),
   "post-merge": [
     BLOCK_START,
+    '_ff_common_dir="$(git rev-parse --git-common-dir 2>/dev/null || true)"',
     'if [ -x "./node_modules/.bin/featflow" ]; then',
     "  ./node_modules/.bin/featflow cleanup --post-merge || true",
+    'elif [ -n "$_ff_common_dir" ] && [ -x "$_ff_common_dir/../node_modules/.bin/featflow" ]; then',
+    '  "$_ff_common_dir/../node_modules/.bin/featflow" cleanup --post-merge || true',
     "elif command -v featflow >/dev/null 2>&1; then",
     "  featflow cleanup --post-merge || true",
     "fi",

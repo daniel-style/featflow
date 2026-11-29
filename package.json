@@ -45,7 +45,8 @@
     "./hooks": "./src/hooks-core.mjs",
     "./issues": "./src/issues.mjs",
     "./size-check": "./src/size-check.mjs",
-    "./regression": "./src/regression.mjs"
+    "./regression": "./src/regression.mjs",
+    "./skills": "./src/skills-manager.mjs"
   },
   "files": [
     "bin/",

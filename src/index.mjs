@@ -11,3 +11,4 @@ export * from "./agent-docs.mjs";
 export * from "./issues.mjs";
 export * from "./size-check.mjs";
 export * from "./regression.mjs";
+export * from "./skills-manager.mjs";
