@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
-import { loadConfig, resolveWorktreeParent } from "../config.mjs";
+import { loadConfig, resolveSyncIntegrationConfig, resolveWorktreeParent } from "../config.mjs";
 import {
   fail,
   findWorktreeForBranch,
@@ -15,6 +15,7 @@ import {
   validateTaskBranchName,
 } from "../git.mjs";
 import { setupInstructions } from "../policy.mjs";
+import { syncDeveloperBranchWithIntegration } from "./sync-dev.mjs";
 
 const usage = `
 Usage:
@@ -22,11 +23,15 @@ Usage:
   featflow worktree <branch> --path <worktree-path> --base <base>
 
 Creates a dedicated Git worktree for a typed task branch and runs any
-configured postWorktreeCreate commands.
+configured postWorktreeCreate commands. In developer-branch mode, automatically
+syncs the integration branch (e.g. origin/dev) into your developer branch first
+when clean (disable via --no-sync-dev or syncIntegration.onWorktree=false).
 
 Options:
   --path <path>          Worktree directory path. Defaults to <worktreeParent>/<sanitized-branch>.
   --base <ref>           Base ref for a new branch. Defaults to developer branch or baseBranch.
+  --no-sync-dev          Skip syncing the integration branch into your developer branch before branching.
+  --no-push              Do not push the developer branch after auto-syncing the integration branch.
   --skip-post-create     Skip running configured postWorktreeCreate commands.
   --dry-run              Print commands without executing them.
   -h, --help             Show this help.
@@ -38,6 +43,8 @@ function parseArgs(argv) {
     path: "",
     base: "",
     baseProvided: false,
+    noPush: false,
+    noSyncDev: false,
     skipPostCreate: false,
     dryRun: false,
   };
@@ -51,6 +58,14 @@ function parseArgs(argv) {
     }
     if (arg === "--skip-post-create") {
       options.skipPostCreate = true;
+      continue;
+    }
+    if (arg === "--no-sync-dev") {
+      options.noSyncDev = true;
+      continue;
+    }
+    if (arg === "--no-push") {
+      options.noPush = true;
       continue;
     }
     if (arg === "--dry-run") {
@@ -164,6 +179,27 @@ export function preflightTaskWorktree(repoRoot, config, options = {}) {
 export function createTaskWorktree(repoRoot, config, options = {}, preflighted = null) {
   const plan = preflighted ?? preflightTaskWorktree(repoRoot, config, options);
   const execWrite = options.captureOutput ? runCapturedWrite : runWrite;
+
+  const syncCfg = resolveSyncIntegrationConfig(config);
+  if (
+    config.mode === "developer-branch" &&
+    syncCfg.onWorktree &&
+    !options.baseProvided &&
+    !options.noSyncDev &&
+    !plan.branchExists
+  ) {
+    syncDeveloperBranchWithIntegration(repoRoot, config, {
+      developer: plan.baseRef,
+      dryRun: Boolean(options.dryRun),
+      push: syncCfg.pushAfterSync && !options.noPush,
+      abortOnConflict: true,
+      skipIfDirty: true,
+      skipIfUncheckedOut: true,
+      skipIfMissingIntegration: true,
+      bestEffortFetch: true,
+      silent: Boolean(options.captureOutput),
+    });
+  }
 
   if (!options.dryRun) {
     mkdirSync(path.dirname(plan.worktreePath), { recursive: true });

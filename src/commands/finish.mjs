@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { loadConfig, resolveWorktreeParent } from "../config.mjs";
+import { loadConfig, resolveSyncIntegrationConfig, resolveWorktreeParent } from "../config.mjs";
 import {
   ensureCleanWorktree,
   fail,
@@ -17,14 +17,16 @@ import {
 } from "../git.mjs";
 import { setupInstructions } from "../policy.mjs";
 import { cleanupMergedTaskBranches } from "./cleanup.mjs";
+import { syncDeveloperBranchWithIntegration } from "./sync-dev.mjs";
 
 const usage = `
 Usage:
   featflow finish <task-branch> [options]
 
 Completes a verified task branch:
-  - In developer-branch mode: merges into your personal developer branch,
-    pushes it (unless --no-push or offline), and removes the clean task worktree & branch.
+  - In developer-branch mode: syncs the integration branch (e.g. origin/dev)
+    into your personal developer branch (unless --no-sync-dev or --no-push),
+    merges the task branch, pushes it, and removes the clean task worktree & branch.
   - In trunk mode (finishTarget=merge): merges into baseBranch, pushes if remote exists
     (unless --no-push), and removes the clean task worktree & branch.
   - In trunk mode (finishTarget=pr or --pr): pushes the task branch so you can open a PR,
@@ -36,6 +38,7 @@ Options:
   --worktree <path>      Override the task worktree path.
   --pr                   Push task branch for a pull request instead of merging locally.
   --no-push              Skip fetching from and pushing to the remote.
+  --no-sync-dev          Skip syncing the integration branch into your developer branch.
   --dry-run              Print mutating commands without running them.
   --keep-worktree        Do not remove the task worktree.
   --keep-branch          Do not delete the local task branch.
@@ -49,6 +52,7 @@ function parseArgs(argv) {
     keepBranch: false,
     keepWorktree: false,
     noPush: false,
+    noSyncDev: false,
     pr: false,
     remote: "",
     taskBranch: "",
@@ -68,6 +72,10 @@ function parseArgs(argv) {
     }
     if (arg === "--no-push") {
       options.noPush = true;
+      continue;
+    }
+    if (arg === "--no-sync-dev") {
+      options.noSyncDev = true;
       continue;
     }
     if (arg === "--pr") {
@@ -195,6 +203,30 @@ export async function runFinish(argv) {
         dryRun: options.dryRun,
         env: internalEnv,
       });
+    }
+  }
+
+  const syncCfg = resolveSyncIntegrationConfig(config);
+  if (
+    config.mode === "developer-branch" &&
+    syncCfg.onFinish &&
+    !options.noSyncDev &&
+    !options.noPush
+  ) {
+    try {
+      syncDeveloperBranchWithIntegration(repoRoot, config, {
+        developer: targetBranch,
+        remote,
+        targetWorktreePath: targetWorktree.path,
+        dryRun: options.dryRun,
+        dryRunMissing: Boolean(targetWorktree.dryRunMissing),
+        fetch: hasRemote,
+        push: false,
+        abortOnConflict: true,
+        skipIfMissingIntegration: true,
+      });
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
     }
   }
 

@@ -133,7 +133,8 @@ main (发布分支，受保护)
 
 - 每个本地克隆首次执行一次：`featflow setup alice`（自动 fetch 远端分支，若远端缺少 `origin/dev` 会交互引导创建并推送——或传 `--bootstrap-integration`——随后基于 `origin/dev` 创建/跟踪 `alice`，写入 `git config featflow.developerBranch alice`，并安全启用 hooks）。在 `developer-branch` 模式下运行 `featflow init` 也可直接联动完成此步骤。
 - 日常任务从 `alice` 分叉，命名为 `<prefix>/alice-<task>`（不要用 `alice/...`，因为 Git 不允许同名分支与命名空间前缀并存）。
-- `featflow finish feat/alice-oauth-pkce` 合回并推送 `alice`，清理干净的任务 worktree 与本地分支，**绝不直接改动 `dev` 或 `main`**。
+- `featflow sync-dev` 可随时将最新 `origin/dev` 同步回 `alice`（默认也会在 `featflow worktree` 和 `featflow finish` 前自动执行；遇冲突自动 `git merge --abort` 安全中止，可用 `--no-sync-dev` 单次跳过或在 `.featflow.json` 的 `syncIntegration` 中配置）。
+- `featflow finish feat/alice-oauth-pkce` 先同步 `origin/dev` 到 `alice`，再合并并推送 `alice`，清理干净的任务 worktree 与本地分支，**绝不直接改动 `dev` 或 `main`**。
 - 需要团队集成（`alice -> dev`）或发布（`dev -> main`）时再显式提 PR。
 
 ---
@@ -147,10 +148,11 @@ main (发布分支，受保护)
 | `featflow hooks <install\|uninstall\|status>` | 管理 Git hooks：`--local`（默认）在 `.git/hooks/` 中无损增删托管块，保留已有自定义 hook 且不改仓库文件；`--repo` 生成入库的 `.githooks/`。 |
 | `featflow init` | 自动探测项目配置、无损注入 `AGENTS.md`/`CLAUDE.md` 托管块、体检全局 Skill 与 CLI 就绪状态，并在 TTY 下提供方向键单选与多选勾选框。默认直接复用全局 Skills（需入库可显式加 `--with-repo-skills`，非交互自动同步全局可加 `--install-global-skills`）。支持 `--preset <minimal\|standard\|full>`、`--minimal`、`--merge`、`--with-codex-agents`、`--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>` 与 `--yes`。 |
 | `featflow sync` | 从当前安装的 `featflow` 同步更新项目内模板、`.githooks/`、`AGENTS.md`/`CLAUDE.md` 托管块，以及已入库（或显式 `--with-repo-skills`）的项目级 Skill，不改动 `.featflow.json`、已有记录及托管块外自定义文档。支持 `--check` 放进 CI 防漂移、`--only skill,issues-skill,regression-skill,templates,githooks,agent-docs` 按需同步。 |
+| `featflow sync-dev` | 在 `developer-branch` 模式下将最新集成分支（如 `origin/dev`）安全合并回个人开发分支（支持 `--no-push`、`--abort-on-conflict`、`--dry-run`）。 |
 | `featflow setup [branch]` | 初始化个人开发分支（`developer-branch` 模式）、自动 fetch 远端分支、按需引导创建缺失的集成分支（`--bootstrap-integration`）并安全配置 Git hooks。 |
-| `featflow status` | 查看当前模式、分支状态、所有 worktree、进行中/暂停中的 feature 记录和下一步建议。 |
-| `featflow worktree <branch>` | 为任务分支创建独立 worktree，并自动执行 `.featflow.json` 中配置的 `postWorktreeCreate` 命令。 |
-| `featflow finish <branch>` | 完成并收尾任务分支（合并/推送、自动切出待删 worktree、移除干净 worktree 与本地分支）。支持 `--no-push`、`--pr`、`--dry-run`、`--keep-worktree`、`--keep-branch`。 |
+| `featflow status` | 查看当前模式、分支状态、落后 `origin/dev` 提交数、所有 worktree、进行中/暂停中的 feature 记录和下一步建议。 |
+| `featflow worktree <branch>` | 为任务分支创建独立 worktree（`developer-branch` 模式下默认先将 `origin/dev` 同步回个人开发分支，可用 `--no-sync-dev` 跳过），并自动执行 `.featflow.json` 中配置的 `postWorktreeCreate` 命令。 |
+| `featflow finish <branch>` | 完成并收尾任务分支（`developer-branch` 模式下默认先同步 `origin/dev`，再合并/推送、自动切出待删 worktree、移除干净 worktree 与本地分支）。支持 `--no-push`、`--no-sync-dev`、`--pr`、`--dry-run`、`--keep-worktree`、`--keep-branch`。 |
 | `featflow issue <subcommand>` | 可选的 GitHub Issues 闭环 CLI（`create` / `list` / `view` / `claim` / `review` / `release` / `labels:sync`，仅在调用时依赖 `gh`）。认领前先预检本地 worktree 再改远端状态，支持通过 `.featflow.json` 的 `issues.assetsRepo` 托管截图，并可通过 `featflow init --with-issues` / `featflow sync` 同步可选 `featflow-issues` Skill。 |
 | `featflow size-check [options]` | 可选的多语言文件行数预算守卫（支持历史基线只减不增棘轮、`--changed`、`--update-baseline`、`--json` 及 `post-tool-use` / `pre-commit` 即时拦截），通过 `.featflow.json` 的 `fileSizeBudget` 按需启用。 |
 | `featflow regression <impact\|check\|validate>` | 可选的回归守卫账本 CLI（支持 YAML/JSON 账本）：按改动文件检索命中的历史 Bug 不变量、运行守卫命令或校验账本完整性，配套可选 `featflow-regression` Skill。 |

@@ -48,6 +48,12 @@ export const DEFAULT_REGRESSION_CONFIG = {
   enforceInStopGate: false,
 };
 
+export const DEFAULT_SYNC_INTEGRATION_CONFIG = {
+  onWorktree: true,
+  onFinish: true,
+  pushAfterSync: true,
+};
+
 export const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function presetConfig(mode = "trunk") {
@@ -214,6 +220,33 @@ export function resolveRegressionConfig(config) {
   return { ...DEFAULT_REGRESSION_CONFIG };
 }
 
+export function normalizeSyncIntegrationConfig(rawSync) {
+  if (rawSync === false) {
+    return { onWorktree: false, onFinish: false, pushAfterSync: false };
+  }
+  if (rawSync === true) {
+    return { ...DEFAULT_SYNC_INTEGRATION_CONFIG };
+  }
+  if (!isPlainObject(rawSync)) {
+    return null;
+  }
+  return {
+    onWorktree: rawSync.onWorktree !== false,
+    onFinish: rawSync.onFinish !== false,
+    pushAfterSync: rawSync.pushAfterSync !== false,
+  };
+}
+
+export function resolveSyncIntegrationConfig(config) {
+  if (config?.mode !== "developer-branch") {
+    return { onWorktree: false, onFinish: false, pushAfterSync: false };
+  }
+  if (config && isPlainObject(config.syncIntegration)) {
+    return normalizeSyncIntegrationConfig(config.syncIntegration);
+  }
+  return { ...DEFAULT_SYNC_INTEGRATION_CONFIG };
+}
+
 export function resolveWorktreeParent(repoRoot, config) {
   const mainRoot = findMainRepoRoot(repoRoot) ?? repoRoot;
   if (config.worktreeParent) {
@@ -263,6 +296,7 @@ export function loadConfig(startCwd = process.cwd()) {
     issues: normalizeIssuesConfig(raw.issues),
     fileSizeBudget: normalizeFileSizeBudget(raw.fileSizeBudget),
     regression: normalizeRegressionConfig(raw.regression),
+    syncIntegration: normalizeSyncIntegrationConfig(raw.syncIntegration),
     protectedBranches: Array.isArray(raw.protectedBranches)
       ? raw.protectedBranches.filter((item) => typeof item === "string" && item.trim().length > 0)
       : base.protectedBranches,

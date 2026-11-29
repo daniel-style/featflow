@@ -45,8 +45,9 @@ Inspect `.featflow.json` (or run `featflow status`) to determine the repository'
 - **`developer-branch` mode (team workflow)**:
   - Protected branches: `main` (release) and `dev` (team integration).
   - Personal developer branch: stored in `git config featflow.developerBranch` (configured once via `featflow setup <name>`).
+  - Integration sync: `featflow sync-dev` merges the latest `origin/dev` into your personal developer branch; `featflow worktree` and `featflow finish` also auto-sync `origin/dev` into your developer branch by default (cleanly aborting with `git merge --abort` on conflicts; configurable via `.featflow.json` `syncIntegration` or skipped once with `--no-sync-dev`).
   - Task branch format: `<prefix>/<developer>-<short-kebab-title>` (e.g., `feat/alice-oauth-pkce`). Never use `<developer>/...` because Git cannot store both `<developer>` and `<developer>/...` refs simultaneously.
-  - Finish: `featflow finish <branch>` merges into the personal developer branch, pushes it (unless `--no-push`), and removes the clean worktree and local task branch. Open `<developer> -> dev` or `dev -> main` PRs only when the user explicitly requests team integration or release promotion.
+  - Finish: `featflow finish <branch>` syncs `origin/dev` into the personal developer branch, merges the task branch, pushes it (unless `--no-push`), and removes the clean worktree and local task branch. Open `<developer> -> dev` or `dev -> main` PRs only when the user explicitly requests team integration or release promotion.
 
 ## Branch Prefix Policy
 

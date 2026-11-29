@@ -11,6 +11,7 @@ import {
 } from "../git.mjs";
 import { listFeatureFiles } from "../plan.mjs";
 import { setupInstructions } from "../policy.mjs";
+import { countCommitsBehind } from "./sync-dev.mjs";
 
 const usage = `
 Usage:
@@ -80,6 +81,22 @@ export async function runStatus(argv) {
     }
     const devWt = findWorktreeForBranch(worktrees, devBranch);
     console.log(`Developer worktree: ${devWt?.path ?? "(not checked out)"}`);
+    const integrationRef =
+      hasRemote && remoteTrackingBranchExists(config.remote, config.integrationBranch, repoRoot)
+        ? `${config.remote}/${config.integrationBranch}`
+        : localBranchExists(config.integrationBranch, repoRoot)
+          ? config.integrationBranch
+          : "";
+    if (integrationRef && localBranchExists(devBranch, repoRoot)) {
+      const behind = countCommitsBehind(devBranch, integrationRef, repoRoot);
+      if (behind !== null) {
+        console.log(
+          behind > 0
+            ? `Sync with ${integrationRef}: behind by ${String(behind)} commit(s) (run \`featflow sync-dev\`)`
+            : `Sync with ${integrationRef}: up to date`,
+        );
+      }
+    }
   }
 
   console.log(`Worktrees (${worktrees.length}):`);

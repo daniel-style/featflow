@@ -21,6 +21,7 @@ import { runSetup } from "../src/commands/setup.mjs";
 import { runSizeCheck } from "../src/commands/size-check.mjs";
 import { runSkills } from "../src/commands/skills.mjs";
 import { runStatus } from "../src/commands/status.mjs";
+import { runSyncDev } from "../src/commands/sync-dev.mjs";
 import { runSync } from "../src/commands/sync.mjs";
 import { runVerify } from "../src/commands/verify.mjs";
 import { runWorktree } from "../src/commands/worktree.mjs";
@@ -39,6 +40,7 @@ Commands:
   hooks         Install/uninstall/inspect Git hooks (--local into .git/hooks/ or --repo into .githooks/)
   init          Auto-detect repo config, inject AGENTS.md block, and scaffold featflow (--minimal for lightweight)
   sync          Sync managed Skill, templates, .githooks, and AGENTS.md blocks (--check for CI)
+  sync-dev      Sync integration branch (e.g. origin/dev) back into your personal developer branch
   setup         Configure developer branch (if applicable) and safely enable Git hooks
   status        Show workflow mode, branch/worktree state, active features, and next step
   worktree      Create a typed task branch in a dedicated Git worktree
@@ -68,6 +70,8 @@ const commands = {
   hooks: runHooks,
   init: runInit,
   sync: runSync,
+  "sync-dev": runSyncDev,
+  "sync-integration": runSyncDev,
   setup: runSetup,
   status: runStatus,
   worktree: runWorktree,
