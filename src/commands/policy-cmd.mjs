@@ -8,8 +8,12 @@ const usage = `
 Usage:
   featflow policy <pre-commit|pre-push>
 
-Enforces branch protection and workflow setup guards for Git hooks.
-Set FEATFLOW_BOOTSTRAP=1 to bypass for one-off repository bootstrap tasks.
+Enforces branch protection, workflow setup guards, and optional pre-commit
+fileSizeBudget checks (when fileSizeBudget.enforceInPreCommit is enabled).
+
+Environment:
+  FEATFLOW_BOOTSTRAP=1        Bypass policy checks for one-off repository bootstrap tasks
+  FEATFLOW_SKIP_SIZE_CHECK=1  Bypass only the pre-commit fileSizeBudget check once
 `.trim();
 
 function readStdin() {

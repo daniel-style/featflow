@@ -17,10 +17,8 @@ Options:
   -h, --help   Show this help
 
 Environment:
-  FEATFLOW_SKIP_CODEGRAPH=1            Skip CodeGraph bootstrap
-  CELHIVE_SKIP_CODEGRAPH=1             Skip CodeGraph bootstrap (legacy alias)
-  FEATFLOW_CODEGRAPH_IN_CI=1           Allow bootstrap in CI
-  CELHIVE_CODEGRAPH_BOOTSTRAP_IN_CI=1  Allow bootstrap in CI (legacy alias)
+  FEATFLOW_SKIP_CODEGRAPH=1    Skip CodeGraph bootstrap
+  FEATFLOW_CODEGRAPH_IN_CI=1   Allow bootstrap in CI
 `.trim();
 
 function parseArgs(argv) {

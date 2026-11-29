@@ -2,7 +2,12 @@
 
 **AI-native feature workflow: Skill + CLI + Git & Agent Hooks.**
 
-[中文文档](./README.zh-CN.md)
+[![npm version](https://img.shields.io/npm/v/@danielstyle/featflow.svg)](https://www.npmjs.com/package/@danielstyle/featflow)
+[![CI](https://github.com/daniel-style/featflow/actions/workflows/ci.yml/badge.svg)](https://github.com/daniel-style/featflow/actions/workflows/ci.yml)
+[![Node.js >=20](https://img.shields.io/node/v/@danielstyle/featflow.svg)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/daniel-style/featflow/blob/main/LICENSE)
+
+[中文文档](https://github.com/daniel-style/featflow/blob/main/README.zh-CN.md)
 
 `featflow` gives human developers and AI coding agents (Codex, Claude Code, Cursor, Antigravity, and any Agent Skills-compatible client) a disciplined, resumable engineering loop:
 
@@ -10,7 +15,7 @@
 2. **Concrete Plan & Explicit Approval** before implementation.
 3. **Isolated Git Worktrees** per task branch so parallel sessions never collide.
 4. **Canonical Feature & Program Records** under `features/` so long-running tasks survive context compaction, session handoffs, and multi-phase initiatives.
-5. **Programmatic Guardrails** via Git hooks and optional Coding Agent `PreToolUse` / `UserPromptSubmit` / `Stop` hooks that actually enforce branch protection and plan completeness.
+5. **Programmatic Guardrails** via Git hooks (`pre-commit` branch protection & file-size budget, `pre-push`, `post-merge`) and optional Coding Agent hooks (`UserPromptSubmit` / `PreInvocation` / `beforeSubmitPrompt`, `PreToolUse`, `PostToolUse`, `Stop`) that enforce branch protection, plan completeness, and file-size budgets.
 
 Zero runtime dependencies. Pure Node.js ESM (`>=20`). Cross-platform (macOS, Linux, Windows).
 
@@ -33,11 +38,14 @@ Install `featflow` **once globally** and adapt its footprint per repository — 
 ### Option A — Global Install (Recommended, works across all repos & languages)
 
 ```bash
-# 1. Install the CLI globally once (or pin via GitHub tag: github:daniel-style/featflow#v0.6.3)
+# 1. Install the CLI globally once from npm
 npm install -g @danielstyle/featflow
 
-# 2. Install the Agent Skill globally once (Codex, Claude Code, Cursor, Antigravity)
+# 2. Install the core Agent Skill globally once (Codex, Claude Code, Cursor, Antigravity)
 npx skills add https://github.com/daniel-style/featflow --skill featflow -g
+
+# Optional: also install the GitHub Issues & Regression Guardian Skills globally
+npx skills add https://github.com/daniel-style/featflow --skill featflow-issues featflow-regression -g
 ```
 
 Use immediately inside **any** Git repository (zero repo files modified):
@@ -63,19 +71,30 @@ Want one-command project onboarding (auto-detected `baseBranch`, `productPaths`,
 featflow init --minimal
 ```
 
+Upgrade the global CLI anytime (or run one-off commands without installing via the scoped package name):
+
+```bash
+npm install -g @danielstyle/featflow@latest
+# One-off without global/local install:
+npx @danielstyle/featflow status
+```
+
 ### Option B — Embed in a Team JS/TS Repository
 
 ```bash
 npm install -D @danielstyle/featflow
 
-# Interactive wizard with checkbox multi-select (workflow guardrails + AI agent hooks):
+# Interactive wizard with arrow-key single-select & multi-select checkboxes (guardrails + AI agent hooks):
 npx featflow init
 
-# Or one-command full bundle (size budget + pre-commit guard + Regression Guardian + Issues + all 4 AI agent hooks):
+# Or one-command full bundle (size budget + pre-commit guard + Regression Guardian + Issues + Codex subagents + all 4 AI agent hooks):
 npx featflow init --preset full --yes
 
-# Or non-destructively upgrade an existing repo to add universal agent hooks & regression ledger:
-npx featflow init --merge --with-all-hooks --with-regression
+# Or non-destructively upgrade an existing repo (adds universal agent hooks, regression ledger, and auto-generates legacy file-size baseline):
+npx featflow init --merge --with-all-hooks --with-size-budget --with-regression
+
+# Upgrade later and sync managed skills, templates, hooks, and AGENTS.md blocks:
+npm install -D @danielstyle/featflow@latest && npx featflow sync
 ```
 
 `featflow init` automatically injects a non-destructive `<!-- FEATFLOW_START --> ... <!-- FEATFLOW_END -->` workflow block into `AGENTS.md` / `CLAUDE.md` (opt out with `--no-agent-docs`) and keeps it synced via `featflow sync`.
@@ -107,7 +126,7 @@ main (release, protected)
         └── bob (personal developer branch)
 ```
 
-- Run once per checkout: `featflow setup alice` (creates/tracks `alice` from `origin/dev`, saves `git config featflow.developerBranch alice`, enables hooks).
+- Run once per checkout: `featflow setup alice` (auto-fetches remote branches, interactively offers to bootstrap a missing `origin/dev` — or pass `--bootstrap-integration` — creates/tracks `alice` from `origin/dev`, saves `git config featflow.developerBranch alice`, and enables hooks). `featflow init` can also trigger this step directly in `developer-branch` mode.
 - Daily tasks branch from `alice` as `<prefix>/alice-<task>` (never `alice/...`, because Git cannot store both `alice` and `alice/...` refs simultaneously).
 - `featflow finish feat/alice-oauth-pkce` merges into `alice`, pushes `alice`, removes the clean task worktree and local branch, and never merges directly into `dev` or `main`.
 - Team integration (`alice -> dev`) and release promotion (`dev -> main`) happen via explicit pull requests.
@@ -120,9 +139,9 @@ main (release, protected)
 | --- | --- |
 | `featflow new <slug> [options]` | Create a feature (or `--program`) record from the repo template or `featflow`'s built-in template, auto-filling timestamps, `owner`, and branch. Pass `--local` to store under `.featflow/features/` (excluded via `.git/info/exclude`, zero tracked files). |
 | `featflow hooks <install\|uninstall\|status>` | Manage Git hooks: `--local` (default) adds/removes fenced blocks inside `.git/hooks/` without modifying repo files or overwriting custom hooks; `--repo` installs tracked `.githooks/`. |
-| `featflow init [options]` | Auto-detect repo config, inject managed `AGENTS.md`/`CLAUDE.md` block, and interactively pick guardrails & AI coding-agent hooks with TUI multi-select checkboxes. Supports `--preset full` (all guardrails + all 4 agent hooks), `--minimal`, `--merge` (non-destructive upgrade of existing repos with auto legacy size baseline), `--agent-hooks <antigravity,claude-code,codex,cursor|all|none>`, and `--yes`. |
-| `featflow sync [options]` | Sync managed Skill, feature templates, `.githooks/`, and `AGENTS.md`/`CLAUDE.md` blocks from the installed `featflow` version without modifying `.featflow.json`, feature records, or custom doc content. Pass `--check` in CI to fail on drift, or `--only skill,templates,githooks,agent-docs`. |
-| `featflow setup [dev-branch]` | Configure personal developer branch (in `developer-branch` mode) and safely enable Git hooks without clobbering Husky/Lefthook. |
+| `featflow init [options]` | Auto-detect repo config, inject managed `AGENTS.md`/`CLAUDE.md` block, and interactively pick guardrails & AI coding-agent hooks with arrow-key single/multi-select prompts. Supports `--preset <minimal\|standard\|full>`, `--minimal`, `--merge` (non-destructive upgrade of existing repos with auto legacy size baseline when `--with-size-budget` is enabled), `--with-codex-agents`, `--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>`, and `--yes`. |
+| `featflow sync [options]` | Sync managed Skills, feature templates, `.githooks/`, and `AGENTS.md`/`CLAUDE.md` blocks from the installed `featflow` version without modifying `.featflow.json`, feature records, or custom doc content. Pass `--check` in CI to fail on drift, or `--only skill,issues-skill,regression-skill,templates,githooks,agent-docs`. |
+| `featflow setup [dev-branch]` | Configure personal developer branch (in `developer-branch` mode), auto-fetch remote branches, optionally bootstrap a missing integration branch (`--bootstrap-integration`), and safely enable Git hooks without clobbering Husky/Lefthook. |
 | `featflow status` | Inspect workflow mode, branch/remote status, all worktrees, active/paused feature records, and next recommended step. |
 | `featflow worktree <branch> [path] [base]` | Create a typed task branch in a dedicated sibling worktree and run configured `postWorktreeCreate` commands. |
 | `featflow finish <branch>` | Merge/push a verified task branch, safely exit the task worktree, delete the clean worktree & local branch, and prune other merged task branches. Supports `--no-push`, `--pr`, `--dry-run`, `--keep-worktree`, `--keep-branch`. |
@@ -136,7 +155,7 @@ main (release, protected)
 | `featflow plan-check [path]` | Validate required `Plan Details` headings, placeholder resolution (ignoring code spans/fences), and recorded pre-implementation approval. |
 | `featflow policy <pre-commit\|pre-push>` | Git hook guard blocking direct commits/pushes to protected branches and staged files exceeding `fileSizeBudget` when `enforceInPreCommit: true` (bypass once with `FEATFLOW_BOOTSTRAP=1` / `FEATFLOW_SKIP_SIZE_CHECK=1`). |
 | `featflow hook <antigravity\|claude-code\|codex\|cursor> <event>` | Universal AI coding-agent hook adapter supporting Antigravity (`.agents/hooks.json`), Claude Code (`.claude/settings.json`), OpenAI Codex (`.codex/config.toml`), and Cursor (`.cursor/hooks.json`). |
-| `featflow doctor` | Run repository health checks across Git, config, templates, Skill, hooks, and active feature plan. |
+| `featflow doctor` | Run repository health checks across Git, config, templates, Skill, managed docs, agent/Git hooks, CodeGraph, and active feature plan. |
 
 ---
 
@@ -148,7 +167,7 @@ main (release, protected)
   "remote": "origin",
   "requireRemote": false,
   "baseBranch": "main",
-  "integrationBranch": "dev",
+  "integrationBranch": "main",
   "releaseBranch": "main",
   "protectedBranches": ["main"],
   "finishTarget": "merge",
@@ -169,6 +188,21 @@ main (release, protected)
     "blockEnvWrite": true,
     "blockedPackageManagers": []
   },
+  "fileSizeBudget": {
+    "production": 600,
+    "style": 700,
+    "test": 900,
+    "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".css"],
+    "ignore": [],
+    "baselineFile": ".featflow-size-baseline.json",
+    "enforceInPostToolUse": true,
+    "enforceInStopGate": true,
+    "enforceInPreCommit": true
+  },
+  "regression": {
+    "ledgerFile": "context/regression-ledger.yml",
+    "enforceInStopGate": false
+  },
   "issues": {
     "provider": "github",
     "repo": null,
@@ -180,7 +214,9 @@ main (release, protected)
 }
 ```
 
-> Note: `"issues"` is completely optional (omitted by default). Only repositories opting into `featflow issue` need it — and `assetsRepo` is only needed when uploading/downloading local screenshots via `--attach` / `--download-images`.
+> Notes:
+> - In `developer-branch` mode, `baseBranch` and `integrationBranch` default to `"dev"`, `protectedBranches` defaults to `["main", "dev"]`, `requireRemote` defaults to `true`, and `finishTarget` is `"developer-branch"`.
+> - `"fileSizeBudget"`, `"regression"`, and `"issues"` are all **optional** (omitted by default). Enable them selectively with `featflow init --with-size-budget` / `--with-regression` / `--with-issues` or all at once via `--preset full`. `issues.assetsRepo` is only needed when uploading/downloading local screenshots via `--attach` / `--download-images`.
 
 ### Notable Design Choices
 
@@ -189,7 +225,7 @@ main (release, protected)
 - **Tracked vs. Local-only `features/`**: Prefer keeping AI planning records out of Git history? Pass `featflow init --local-features` to ignore `features/` while keeping the full Skill, CLI, and plan-gate workflow locally.
 - **Smart `PreToolUse` plan gating**: Unlike naive keyword regexes, `featflow hook` distinguishes read-only shell commands (`rg`, `cat`, `git diff`) from mutating writes, strips Markdown code spans/fences before checking template placeholders, and checks that `Pre-Implementation Approval` is no longer `pending`.
 - **Optional post-worktree hooks**: Need automatic dependency install (`pnpm install --frozen-lockfile --offline`) or local index bootstrap (`codegraph init`) when creating a worktree? Add them to `postWorktreeCreate` in `.featflow.json`.
-- **Multi-repository sync without drift**: Upgrade `featflow` in any project and run `featflow sync` to refresh the managed Skill, templates, and `.githooks/` while keeping `.featflow.json` and active/done records untouched. Add `featflow sync --check` to CI so repositories stay aligned with their pinned `featflow` version.
+- **Multi-repository sync without drift**: Upgrade `@danielstyle/featflow` in any project and run `featflow sync` to refresh the managed Skills, templates, `.githooks/`, and `AGENTS.md`/`CLAUDE.md` blocks while keeping `.featflow.json`, active/done records, and custom doc content untouched. Add `featflow sync --check` to CI so repositories stay aligned with their pinned `featflow` version.
 
 ---
 
@@ -197,6 +233,7 @@ main (release, protected)
 
 ```bash
 npm run smoke
+npm run lint:size
 npm test
 ```
 
@@ -204,4 +241,4 @@ All tests run with Node's built-in test runner (`node:test`) against isolated te
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](https://github.com/daniel-style/featflow/blob/main/LICENSE)

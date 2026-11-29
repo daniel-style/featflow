@@ -2,7 +2,12 @@
 
 **面向 AI 编程的工程化特性工作流：Skill + CLI + Git / Agent Hooks。**
 
-[English README](./README.md)
+[![npm version](https://img.shields.io/npm/v/@danielstyle/featflow.svg)](https://www.npmjs.com/package/@danielstyle/featflow)
+[![CI](https://github.com/daniel-style/featflow/actions/workflows/ci.yml/badge.svg)](https://github.com/daniel-style/featflow/actions/workflows/ci.yml)
+[![Node.js >=20](https://img.shields.io/node/v/@danielstyle/featflow.svg)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/daniel-style/featflow/blob/main/LICENSE)
+
+[English README](https://github.com/daniel-style/featflow/blob/main/README.md)
 
 `featflow` 为人类开发者和 AI Coding Agents（Codex、Claude Code、Cursor、Antigravity 等支持 Agent Skills 的工具）提供一套经过高频实战打磨的闭环工作流：
 
@@ -10,7 +15,7 @@
 2. **先出方案并等待审批（Pre-Implementation Gate）**：任何写操作之前输出具体方案，获批后再动手。
 3. **任务级 Git Worktree 隔离**：每个需求/修复独立分支与独立目录，多任务并行互不干扰。
 4. **结构化 Feature & Program 记录**：在 `features/` 下沉淀需求 brief、详细实现计划、决策与验证结果，跨会话/长周期项目随时可恢复。
-5. **程序化硬护栏**：通过 Git Hooks 与可选的 Agent Hooks（`PreToolUse` / `UserPromptSubmit` / `Stop`），真正拦截保护分支误写和“计划没填完就改产品代码”。
+5. **程序化硬护栏**：通过 Git Hooks（`pre-commit` 保护分支与代码行数拦截、`pre-push`、`post-merge`）与可选的 Agent Hooks（`UserPromptSubmit` / `PreInvocation` / `beforeSubmitPrompt`、`PreToolUse`、`PostToolUse`、`Stop`），真正拦截保护分支误写、“计划没填完就改产品代码”以及文件行数超限。
 
 零第三方运行时依赖，纯 Node.js ESM（`>=20`），支持 macOS / Linux / Windows。
 
@@ -33,11 +38,14 @@
 ### 方式 A：全局安装（推荐，跨所有项目与语言通用）
 
 ```bash
-# 1. 本机全局安装一次 CLI（也可通过 GitHub tag 安装：github:daniel-style/featflow#v0.6.3）
+# 1. 从 npm 本机全局安装一次 CLI
 npm install -g @danielstyle/featflow
 
-# 2. 本机全局安装一次 Agent Skill（Codex / Claude Code / Cursor / Antigravity 自动识别）
+# 2. 本机全局安装一次核心 Agent Skill（Codex / Claude Code / Cursor / Antigravity 自动识别）
 npx skills add https://github.com/daniel-style/featflow --skill featflow -g
+
+# 可选：按需同时全局安装 GitHub Issues 与回归守卫 Skill
+npx skills add https://github.com/daniel-style/featflow --skill featflow-issues featflow-regression -g
 ```
 
 在**任意** Git 仓库里立即可用（0 文件入侵）：
@@ -63,19 +71,30 @@ featflow finish feat/oauth-pkce
 featflow init --minimal
 ```
 
+随时升级全局 CLI，或在未安装时通过带 scope 的包名临时执行：
+
+```bash
+npm install -g @danielstyle/featflow@latest
+# 未安装时临时运行（需带 @danielstyle/ scope）：
+npx @danielstyle/featflow status
+```
+
 ### 方式 B：多人 JS/TS 项目内置锁定版本
 
 ```bash
 npm install -D @danielstyle/featflow
 
-# 交互式初始化向导：TTY 下带多选勾选框，手动勾选护栏模块和要安装的 Agent Hooks
+# 交互式初始化向导：TTY 下带方向键单选与多选勾选框，手动勾选护栏模块和要安装的 Agent Hooks
 npx featflow init
 
-# 或者一条命令直接开启全家桶（600 行代码限制 + pre-commit 兜底 + 回归守卫 + Issues 闭环 + 四大 Agent Hooks）：
+# 或者一条命令直接开启全家桶（600 行代码限制 + pre-commit 兜底 + 回归守卫 + Issues 闭环 + Codex 只读子代理 + 四大 Agent Hooks）：
 npx featflow init --preset full --yes
 
-# 已有项目无损升级（保留原配置，只增量合并新 hooks / 回归账本 / 自动生成历史行数基线）：
-npx featflow init --merge --with-all-hooks --with-regression
+# 已有项目无损升级（保留原配置，增量合并新 hooks / 回归账本 / 行数预算并自动生成历史行数基线）：
+npx featflow init --merge --with-all-hooks --with-size-budget --with-regression
+
+# 后续升级并一键同步托管 Skill、模板、钩子与 AGENTS.md 块：
+npm install -D @danielstyle/featflow@latest && npx featflow sync
 ```
 
 `featflow init` 默认会用 `<!-- FEATFLOW_START --> ... <!-- FEATFLOW_END -->` 托管块无损写入项目的 `AGENTS.md` / `CLAUDE.md`（可用 `--no-agent-docs` 跳过），后续升级可通过 `featflow sync` 一键同步。
@@ -107,7 +126,7 @@ main (发布分支，受保护)
         └── bob (个人长期开发分支)
 ```
 
-- 每个本地克隆首次执行一次：`featflow setup alice`（基于 `origin/dev` 创建/跟踪 `alice`，写入 `git config featflow.developerBranch alice`，并安全启用 hooks）。
+- 每个本地克隆首次执行一次：`featflow setup alice`（自动 fetch 远端分支，若远端缺少 `origin/dev` 会交互引导创建并推送——或传 `--bootstrap-integration`——随后基于 `origin/dev` 创建/跟踪 `alice`，写入 `git config featflow.developerBranch alice`，并安全启用 hooks）。在 `developer-branch` 模式下运行 `featflow init` 也可直接联动完成此步骤。
 - 日常任务从 `alice` 分叉，命名为 `<prefix>/alice-<task>`（不要用 `alice/...`，因为 Git 不允许同名分支与命名空间前缀并存）。
 - `featflow finish feat/alice-oauth-pkce` 合回并推送 `alice`，清理干净的任务 worktree 与本地分支，**绝不直接改动 `dev` 或 `main`**。
 - 需要团队集成（`alice -> dev`）或发布（`dev -> main`）时再显式提 PR。
@@ -120,14 +139,14 @@ main (发布分支，受保护)
 | --- | --- |
 | `featflow new <slug>` | 使用项目模板或 `featflow` 内置模板新建 feature（或 `--program`）记录，自动填入时间戳、`owner` 与分支；加 `--local` 存到 `.featflow/features/` 并写入 `.git/info/exclude` 实现零入侵。 |
 | `featflow hooks <install\|uninstall\|status>` | 管理 Git hooks：`--local`（默认）在 `.git/hooks/` 中无损增删托管块，保留已有自定义 hook 且不改仓库文件；`--repo` 生成入库的 `.githooks/`。 |
-| `featflow init` | 自动探测项目配置、无损注入 `AGENTS.md`/`CLAUDE.md` 托管块，并在 TTY 下提供方向键/空格多选勾选框让用户勾选护栏模块和四大 Agent Hooks。支持 `--preset full`（一键全家桶）、`--minimal`、`--merge`（老项目无损增量升级并自动生成历史行数基线）、`--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>` 与 `--yes`。 |
-| `featflow sync` | 从当前安装的 `featflow` 同步更新 Skill、模板、`.githooks/` 与 `AGENTS.md`/`CLAUDE.md` 托管块，不改动 `.featflow.json`、已有记录及托管块外的自定义文档。支持 `--check` 放进 CI 防漂移、`--only skill,templates,githooks,agent-docs` 按需同步。 |
-| `featflow setup [branch]` | 初始化个人开发分支（`developer-branch` 模式）并安全配置 Git hooks。 |
+| `featflow init` | 自动探测项目配置、无损注入 `AGENTS.md`/`CLAUDE.md` 托管块，并在 TTY 下提供方向键单选与空格多选勾选框让用户勾选护栏模块和四大 Agent Hooks。支持 `--preset <minimal\|standard\|full>`、`--minimal`、`--merge`（老项目无损增量升级，配合 `--with-size-budget` 自动生成历史行数基线）、`--with-codex-agents`、`--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>` 与 `--yes`。 |
+| `featflow sync` | 从当前安装的 `featflow` 同步更新 Skill、模板、`.githooks/` 与 `AGENTS.md`/`CLAUDE.md` 托管块，不改动 `.featflow.json`、已有记录及托管块外的自定义文档。支持 `--check` 放进 CI 防漂移、`--only skill,issues-skill,regression-skill,templates,githooks,agent-docs` 按需同步。 |
+| `featflow setup [branch]` | 初始化个人开发分支（`developer-branch` 模式）、自动 fetch 远端分支、按需引导创建缺失的集成分支（`--bootstrap-integration`）并安全配置 Git hooks。 |
 | `featflow status` | 查看当前模式、分支状态、所有 worktree、进行中/暂停中的 feature 记录和下一步建议。 |
 | `featflow worktree <branch>` | 为任务分支创建独立 worktree，并自动执行 `.featflow.json` 中配置的 `postWorktreeCreate` 命令。 |
 | `featflow finish <branch>` | 完成并收尾任务分支（合并/推送、自动切出待删 worktree、移除干净 worktree 与本地分支）。支持 `--no-push`、`--pr`、`--dry-run`、`--keep-worktree`、`--keep-branch`。 |
 | `featflow issue <subcommand>` | 可选的 GitHub Issues 闭环 CLI（`create` / `list` / `view` / `claim` / `review` / `release` / `labels:sync`，仅在调用时依赖 `gh`）。认领前先预检本地 worktree 再改远端状态，支持通过 `.featflow.json` 的 `issues.assetsRepo` 托管截图，并可通过 `featflow init --with-issues` / `featflow sync` 同步可选 `featflow-issues` Skill。 |
-| `featflow size-check [options]` | 可选的多语言文件行数预算守卫（支持历史基线只减不增棘轮、`--changed`、`--update-baseline`、`--json` 及 `post-tool-use` 即时拦截），通过 `.featflow.json` 的 `fileSizeBudget` 按需启用。 |
+| `featflow size-check [options]` | 可选的多语言文件行数预算守卫（支持历史基线只减不增棘轮、`--changed`、`--update-baseline`、`--json` 及 `post-tool-use` / `pre-commit` 即时拦截），通过 `.featflow.json` 的 `fileSizeBudget` 按需启用。 |
 | `featflow regression <impact\|check\|validate>` | 可选的回归守卫账本 CLI（支持 YAML/JSON 账本）：按改动文件检索命中的历史 Bug 不变量、运行守卫命令或校验账本完整性，配套可选 `featflow-regression` Skill。 |
 | `featflow verify [options]` | 按改动文件匹配执行 `.featflow.json` 中的 `verifyCommands`（支持 `--all`、`--with-size`、`--with-regression`、`--dry-run`、`--json`）。 |
 | `featflow codegraph [bootstrap\|status]` | 一键初始化或同步本地 `.codegraph/codegraph.db` 索引（CI 环境或未装 CLI 时静默跳过）。 |
@@ -136,7 +155,68 @@ main (发布分支，受保护)
 | `featflow plan-check [path]` | 校验当前 active feature 记录的 `Plan Details` 章节完整度、占位符清理与审批状态。 |
 | `featflow policy <pre-commit\|pre-push>` | Git hooks 护栏：拦截保护分支直提交/直推送，以及 `enforceInPreCommit: true` 时拦截超出 `fileSizeBudget` 的暂存文件（一次性放行可用 `FEATFLOW_BOOTSTRAP=1` / `FEATFLOW_SKIP_SIZE_CHECK=1`）。 |
 | `featflow hook <antigravity\|claude-code\|codex\|cursor> <event>` | 通用 AI Coding Agent Hook 适配器，原生支持 Antigravity（`.agents/hooks.json`）、Claude Code（`.claude/settings.json`）、OpenAI Codex（`.codex/config.toml`）与 Cursor（`.cursor/hooks.json`）。 |
-| `featflow doctor` | 体检 Git、配置、模板、Skill、Hooks 与当前 feature 计划状态。 |
+| `featflow doctor` | 体检 Git、配置、模板、Skill、托管文档、Agent/Git Hooks、CodeGraph 与当前 feature 计划状态。 |
+
+---
+
+## 配置参考（`.featflow.json`）
+
+```json
+{
+  "mode": "trunk",
+  "remote": "origin",
+  "requireRemote": false,
+  "baseBranch": "main",
+  "integrationBranch": "main",
+  "releaseBranch": "main",
+  "protectedBranches": ["main"],
+  "finishTarget": "merge",
+  "developerBranchConfigKey": "featflow.developerBranch",
+  "worktreeParent": null,
+  "featuresDir": "features",
+  "trackFeaturesInGit": true,
+  "trackCurrentFeaturePointer": false,
+  "prefixes": ["feat", "fix", "chore", "docs", "test", "refactor", "perf", "security"],
+  "productPaths": ["src/", "apps/", "services/", "packages/", "lib/"],
+  "postWorktreeCreate": [],
+  "verifyCommands": {
+    "src/": "npm test"
+  },
+  "dangerousCommands": {
+    "blockDestructiveGit": true,
+    "blockForcePush": true,
+    "blockEnvWrite": true,
+    "blockedPackageManagers": []
+  },
+  "fileSizeBudget": {
+    "production": 600,
+    "style": 700,
+    "test": 900,
+    "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".css"],
+    "ignore": [],
+    "baselineFile": ".featflow-size-baseline.json",
+    "enforceInPostToolUse": true,
+    "enforceInStopGate": true,
+    "enforceInPreCommit": true
+  },
+  "regression": {
+    "ledgerFile": "context/regression-ledger.yml",
+    "enforceInStopGate": false
+  },
+  "issues": {
+    "provider": "github",
+    "repo": null,
+    "assetsRepo": "owner/issue-assets",
+    "assetsBranch": "main",
+    "assetsPrefix": "assets",
+    "autoWorktree": true
+  }
+}
+```
+
+> 说明：
+> - 在 `developer-branch` 模式下，`baseBranch` 与 `integrationBranch` 默认为 `"dev"`，`protectedBranches` 默认为 `["main", "dev"]`，`requireRemote` 默认为 `true`，`finishTarget` 为 `"developer-branch"`。
+> - `"fileSizeBudget"`、`"regression"` 和 `"issues"` 均为**可选配置块**（默认省略），可通过 `featflow init --with-size-budget` / `--with-regression` / `--with-issues` 按需开启，或通过 `--preset full` 一键启用；其中 `issues.assetsRepo` 仅在使用 `--attach` / `--download-images` 上传或下载截图时需要配置。
 
 ---
 
@@ -147,7 +227,7 @@ main (发布分支，受保护)
 - **支持记录不入库（本地模式）**：不希望把 AI 规划文档提交进 Git 历史？运行 `featflow init --local-features` 即可将 `features/` 写入 `.gitignore`，同时保留完整的规划校验与 worktree 自动化。
 - **更精准的 `PreToolUse` 校验**：区分只读命令（`rg`、`cat`、`git diff`）与真实写操作，检测占位符前自动剥离 Markdown 代码块与行内代码避免误拦，且校验 `Pre-Implementation Approval` 非 `pending`。
 - **可扩展的 `postWorktreeCreate` 钩子**：需要在建完 worktree 后自动装依赖（如 `pnpm install --frozen-lockfile --offline`）或构建索引（如 `codegraph init`），直接配置到 `.featflow.json` 的 `postWorktreeCreate` 数组即可。
-- **多仓库一键同步防漂移**：在业务仓库升级 `featflow` 后运行 `featflow sync` 即可同步最新 Skill、模板与 `.githooks/`，不会覆盖项目自身的 `.featflow.json`；把 `featflow sync --check` 放进 CI 可自动防止文档/模板与 CLI 版本脱节。
+- **多仓库一键同步防漂移**：在业务仓库升级 `@danielstyle/featflow` 后运行 `featflow sync` 即可同步最新 Skill（含可选 `featflow-issues` / `featflow-regression`）、模板、`.githooks/` 与 `AGENTS.md`/`CLAUDE.md` 托管块，不会覆盖项目自身的 `.featflow.json` 或托管块外自定义文档；把 `featflow sync --check` 放进 CI 可自动防止文档/模板与 CLI 版本脱节。
 
 ---
 
@@ -155,9 +235,10 @@ main (发布分支，受保护)
 
 ```bash
 npm run smoke
+npm run lint:size
 npm test
 ```
 
 ## 开源协议
 
-[MIT](./LICENSE)
+[MIT](https://github.com/daniel-style/featflow/blob/main/LICENSE)
