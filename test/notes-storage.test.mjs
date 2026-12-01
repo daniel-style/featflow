@@ -25,6 +25,7 @@ import {
   searchFeatureRecords,
   showFeatureRecord,
 } from "../src/notes-query.mjs";
+import { findTaskActiveFeatureRecord } from "../src/notes-migrate.mjs";
 import { extractPromptTokens, recallFeaturesForPrompt } from "../src/notes-recall.mjs";
 
 const emptyGitConfig = process.platform === "win32" ? "NUL" : "/dev/null";
@@ -331,6 +332,35 @@ describe("Dual-source query engine and prompt recall", () => {
       writeNoteRaw(codeSha, note1, dir, "refs/notes/featflow-raw");
       const rawRead = readRecordsFromCommit(codeSha, dir, "refs/notes/featflow-raw");
       assert.equal(rawRead[0].id, "2026-12-01-1200-stream-settle");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("never cross-archives an unrelated branch's stale tracked features/active or current-feature.md pointer", () => {
+    const dir = initTempRepo("stale-pointer");
+    try {
+      const { config } = loadConfig(dir);
+      mkdirSync(path.join(dir, "features", "active"), { recursive: true });
+      writeFileSync(
+        path.join(dir, "features", "active", "2026-11-30-other-dev.md"),
+        makeRecordMd({ id: "2026-11-30-other-dev", title: "Other Dev Task", status: "review" }).replace(
+          "branch: feat/2026-11-30-other-dev",
+          "branch: feat/other-dev-task",
+        ),
+      );
+      writeFileSync(
+        path.join(dir, "features", "current-feature.md"),
+        "---\nstatus: review\nactive_feature: active/2026-11-30-other-dev.md\n---\n",
+      );
+
+      // Unrelated lightweight chore branch must NOT pick up other-dev's stale pointer
+      assert.equal(findTaskActiveFeatureRecord(dir, config, "chore/daniel-upgrade"), null);
+      // Matching branch DOES pick it up
+      assert.equal(
+        findTaskActiveFeatureRecord(dir, config, "feat/other-dev-task"),
+        path.join("features", "active", "2026-11-30-other-dev.md"),
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

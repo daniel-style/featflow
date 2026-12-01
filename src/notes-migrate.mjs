@@ -35,29 +35,41 @@ export function markRecordDoneContent(markdown, nowIso = formatIsoNow()) {
 
 export function findTaskActiveFeatureRecord(worktreeRoot, config, branchName = "") {
   const featuresDir = config?.featuresDir || "features";
-  const candidates = [
-    ...listFeatureFiles(worktreeRoot, LOCAL_FEATURES_DIR, "active"),
-    ...(featuresDir === LOCAL_FEATURES_DIR ? [] : listFeatureFiles(worktreeRoot, featuresDir, "active")),
-  ];
+  const localCandidates = listFeatureFiles(worktreeRoot, LOCAL_FEATURES_DIR, "active");
+  const trackedCandidates =
+    featuresDir === LOCAL_FEATURES_DIR ? [] : listFeatureFiles(worktreeRoot, featuresDir, "active");
 
-  if (candidates.length === 1) {
-    return candidates[0];
-  }
+  const readRecordBranch = (relPath) => {
+    const absPath = path.resolve(worktreeRoot, relPath);
+    if (!existsSync(absPath)) return null;
+    return extractFrontmatter(readFileSync(absPath, "utf8")).branch || "";
+  };
 
-  if (candidates.length > 1 && branchName) {
-    for (const relPath of candidates) {
-      const absPath = path.resolve(worktreeRoot, relPath);
-      if (!existsSync(absPath)) continue;
-      const fm = extractFrontmatter(readFileSync(absPath, "utf8"));
-      if (fm.branch === branchName) {
-        return relPath;
-      }
+  // 1. Per-worktree local .featflow/features/active/ belongs to this worktree
+  for (const relPath of localCandidates) {
+    const recBranch = readRecordBranch(relPath);
+    if (recBranch === null) continue;
+    if (!branchName || !recBranch || recBranch === branchName) {
+      return relPath;
     }
   }
 
+  // 2. Shared tracked features/active/ only auto-archives when its branch matches
+  for (const relPath of trackedCandidates) {
+    const recBranch = readRecordBranch(relPath);
+    if (recBranch === null) continue;
+    if (branchName ? recBranch === branchName : trackedCandidates.length === 1) {
+      return relPath;
+    }
+  }
+
+  // 3. Pointer fallback only when branch matches (never cross-archive another branch's stale pointer)
   const pointerResolved = resolveActiveFeaturePath(worktreeRoot, featuresDir);
-  if (pointerResolved && existsSync(path.resolve(worktreeRoot, pointerResolved))) {
-    return pointerResolved;
+  if (pointerResolved) {
+    const recBranch = readRecordBranch(pointerResolved);
+    if (recBranch !== null && (!branchName || recBranch === branchName)) {
+      return pointerResolved;
+    }
   }
 
   return null;
