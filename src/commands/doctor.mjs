@@ -9,6 +9,7 @@ import {
 } from "../agent-docs.mjs";
 import { loadConfig } from "../config.mjs";
 import { commandExists, findGitCommonDir, findRepoRoot, gitConfigGet, localBranchExists } from "../git.mjs";
+import { inspectNotesGitConfig, isNotesStorageEnabled, listNoteEntries } from "../notes.mjs";
 import { validateActiveFeaturePlan } from "../plan.mjs";
 import {
   inspectCliAvailability,
@@ -199,6 +200,24 @@ export async function runDoctor(argv) {
       "Regression ledger",
       ledgerExists ? config.regression.ledgerFile : `configured "${config.regression.ledgerFile}" not found`,
     );
+  }
+  if (isNotesStorageEnabled(config) || config.notes) {
+    const notesState = inspectNotesGitConfig(repoRoot, config);
+    const noteCount = listNoteEntries(repoRoot, notesState.notesRef).length;
+    const missingCfg = [];
+    if (notesState.hasRemote && !notesState.hasFetchRefspec) missingCfg.push(`remote.${notesState.remote}.fetch`);
+    if (!notesState.hasRewriteRef) missingCfg.push("notes.rewriteRef");
+    if (!notesState.rewriteAmend) missingCfg.push("notes.rewrite.amend");
+    if (!notesState.rewriteRebase) missingCfg.push("notes.rewrite.rebase");
+    if (missingCfg.length === 0) {
+      add("PASS", "Git Notes storage", `${notesState.notesRef} (${noteCount} annotated commit(s), sync/rewrite configured)`);
+    } else {
+      add(
+        "WARN",
+        "Git Notes storage",
+        `${notesState.notesRef} (${noteCount} annotated commit(s)); missing git config: ${missingCfg.join(", ")} (run \`featflow setup\`)`,
+      );
+    }
   }
 
   if (configuredAgentHooks.length > 0) {

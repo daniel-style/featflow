@@ -14,6 +14,14 @@ import {
   runRead,
   runWrite,
 } from "../git.mjs";
+import {
+  copyCommitNotes,
+  isNotesStorageEnabled,
+  refExists,
+  resolveNotesRef,
+  syncNotesWithRemote,
+} from "../notes.mjs";
+import { archiveFeatureFileToNotes } from "../notes-migrate.mjs";
 
 const usage = `
 Usage:
@@ -153,6 +161,51 @@ export async function runPrCleanup(argv) {
 
   if (!options.dryRun && mergeCommitOid && !isAncestor(mergeCommitOid, "HEAD", baseWorktree.path)) {
     fail(`Local ${baseBranch} does not contain merge commit ${mergeCommitOid}. Pull before cleanup.`);
+  }
+
+  const notesRef = resolveNotesRef(config);
+  const notesActive =
+    isNotesStorageEnabled(config) || Boolean(config.notes) || refExists(notesRef, baseWorktree.path);
+  if (notesActive) {
+    syncNotesWithRemote(baseWorktree.path, config, {
+      remote,
+      push: false,
+      dryRun: options.dryRun,
+      bestEffort: true,
+    });
+
+    let notesUpdated = false;
+    const targetCommitOid = mergeCommitOid || expectedHeadOid;
+    if (targetWorktree && isNotesStorageEnabled(config) && config.notes?.autoArchiveOnFinish !== false && targetCommitOid) {
+      const arch = archiveFeatureFileToNotes(baseWorktree.path, config, {
+        worktreePath: targetWorktree.path,
+        branch: branchName,
+        commit: targetCommitOid,
+        dryRun: options.dryRun,
+        sync: false,
+      });
+      if (arch.archived) {
+        notesUpdated = true;
+        const verb = options.dryRun ? "[dry-run] Would archive" : "Archived";
+        console.log(`${verb} feature record ${arch.id} -> ${notesRef} @ ${shortOid(targetCommitOid)}`);
+      }
+    }
+
+    if (!options.dryRun && expectedHeadOid && mergeCommitOid && expectedHeadOid !== mergeCommitOid) {
+      const copied = copyCommitNotes(expectedHeadOid, mergeCommitOid, baseWorktree.path, notesRef);
+      if (copied.copied) {
+        notesUpdated = true;
+        console.log(`Copied ${copied.count} feature note(s) from ${shortOid(expectedHeadOid)} -> ${shortOid(mergeCommitOid)}`);
+      }
+    }
+
+    if (notesUpdated && !options.dryRun) {
+      syncNotesWithRemote(baseWorktree.path, config, {
+        remote,
+        push: true,
+        bestEffort: true,
+      });
+    }
   }
 
   if (targetWorktree) {

@@ -46,7 +46,11 @@
     "./issues": "./src/issues.mjs",
     "./size-check": "./src/size-check.mjs",
     "./regression": "./src/regression.mjs",
-    "./skills": "./src/skills-manager.mjs"
+    "./skills": "./src/skills-manager.mjs",
+    "./notes": "./src/notes.mjs",
+    "./notes-query": "./src/notes-query.mjs",
+    "./notes-recall": "./src/notes-recall.mjs",
+    "./notes-migrate": "./src/notes-migrate.mjs"
   },
   "files": [
     "bin/",

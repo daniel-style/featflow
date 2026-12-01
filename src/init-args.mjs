@@ -16,6 +16,8 @@ Options:
   --mode <trunk|developer-branch>  Branch topology preset (default: trunk, or prompted on TTY).
   --finish-target <merge|pr>       In trunk mode, whether "finish" merges into base or pushes for PR (default: merge).
   --features-dir <dir>             Custom directory for feature records (default: features).
+  --feature-storage <files|notes>  Store completed feature records as repo files or Git Notes (refs/notes/featflow).
+  --notes-storage                  Shortcut for --feature-storage notes.
   --local-features                 Store feature records locally (.gitignore features/) instead of tracking in Git.
   --track-pointer                  Track features/current-feature.md in Git instead of ignoring it locally.
   --with-githooks                  Copy tracked .githooks/ and enable core.hooksPath when not claimed by Husky/Lefthook.
@@ -63,6 +65,7 @@ export function parseInitArgs(argv) {
     finishTarget: "",
     finishTargetExplicit: false,
     featuresDir: "",
+    featureStorage: "",
     localFeatures: false,
     trackPointer: false,
     withGithooks: false,
@@ -135,6 +138,20 @@ export function parseInitArgs(argv) {
         ? arg.slice("--features-dir=".length)
         : (argv[++i] ?? "");
       if (!options.featuresDir) fail("Missing value for --features-dir.", INIT_USAGE);
+      continue;
+    }
+    if (arg === "--feature-storage" || arg.startsWith("--feature-storage=")) {
+      const val = arg.startsWith("--feature-storage=")
+        ? arg.slice("--feature-storage=".length)
+        : (argv[++i] ?? "");
+      if (!["files", "notes"].includes(val)) {
+        fail(`Invalid value for --feature-storage "${val}". Expected "files" or "notes".`, INIT_USAGE);
+      }
+      options.featureStorage = val;
+      continue;
+    }
+    if (arg === "--notes-storage") {
+      options.featureStorage = "notes";
       continue;
     }
     if (arg === "--local-features") {

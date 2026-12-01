@@ -60,7 +60,7 @@ function runAntigravityHook(event, rawInput, payload, { repoRoot, config, env })
     }
     writeFileSync(sigPath, `${sig}\n`);
 
-    const result = evaluateUserPrompt(config, payload);
+    const result = evaluateUserPrompt(config, payload, { repoRoot });
     if (result.additionalContext) {
       return {
         stdout: `${JSON.stringify({
@@ -183,7 +183,7 @@ function runCodexOrClaudeHook(event, payload, { repoRoot, config, env }) {
   }
 
   if (event === "user-prompt") {
-    const result = evaluateUserPrompt(config, payload);
+    const result = evaluateUserPrompt(config, payload, { repoRoot });
     if (result.additionalContext) {
       return {
         stdout: `${JSON.stringify({

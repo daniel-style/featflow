@@ -11,10 +11,13 @@ import {
   localBranchExists,
   remoteExists,
   remoteTrackingBranchExists,
+  runRead,
   runWrite,
   sanitizeBranchForDir,
   validateTaskBranchName,
 } from "../git.mjs";
+import { isNotesStorageEnabled, syncNotesWithRemote } from "../notes.mjs";
+import { archiveFeatureFileToNotes } from "../notes-migrate.mjs";
 import { setupInstructions } from "../policy.mjs";
 import { cleanupMergedTaskBranches } from "./cleanup.mjs";
 import { syncDeveloperBranchWithIntegration } from "./sync-dev.mjs";
@@ -157,12 +160,39 @@ export async function runFinish(argv) {
   }
 
   const hasRemote = !options.noPush && remoteExists(remote, repoRoot);
+  const isPrMode = options.pr || (config.mode === "trunk" && config.finishTarget === "pr");
+  const shouldArchiveNotes = isNotesStorageEnabled(config) && config.notes?.autoArchiveOnFinish !== false;
+  const taskTipSha = runRead("git", ["rev-parse", options.taskBranch], repoRoot);
+
+  let archivedNote = null;
+  if (shouldArchiveNotes && taskWorktree) {
+    archivedNote = archiveFeatureFileToNotes(repoRoot, config, {
+      worktreePath: taskWorktree.path,
+      branch: options.taskBranch,
+      commit: taskTipSha,
+      dryRun: options.dryRun,
+      moveLocalDone: !isPrMode && options.keepWorktree,
+      sync: false,
+    });
+    if (archivedNote.archived) {
+      const verb = options.dryRun ? "[dry-run] Would archive" : "Archived";
+      console.log(`${verb} feature record ${archivedNote.id} -> ${archivedNote.notesRef} @ ${taskTipSha.slice(0, 8)}`);
+    }
+  }
 
   // PR-based finish (trunk + pr strategy or explicit --pr)
-  if (options.pr || (config.mode === "trunk" && config.finishTarget === "pr")) {
+  if (isPrMode) {
     const pushCwd = taskWorktree?.path ?? repoRoot;
     if (hasRemote) {
       runWrite("git", ["push", "-u", remote, options.taskBranch], pushCwd, { dryRun: options.dryRun });
+      if (archivedNote?.archived || (isNotesStorageEnabled(config) && config.notes?.autoSync !== false)) {
+        syncNotesWithRemote(pushCwd, config, {
+          remote,
+          push: true,
+          dryRun: options.dryRun,
+          bestEffort: !archivedNote?.archived,
+        });
+      }
     }
     const base = config.mode === "developer-branch" ? config.integrationBranch : config.baseBranch;
     console.log(`Task branch ready for pull request: ${options.taskBranch}`);
@@ -245,6 +275,17 @@ export async function runFinish(argv) {
       dryRun: options.dryRun,
       env: internalEnv,
     });
+    if (archivedNote?.archived || (isNotesStorageEnabled(config) && config.notes?.autoSync !== false)) {
+      const notesSync = syncNotesWithRemote(targetWorktree.path, config, {
+        remote,
+        push: true,
+        dryRun: options.dryRun,
+        bestEffort: !archivedNote?.archived,
+      });
+      if (notesSync.pushed) {
+        console.log(`Synced feature notes: ${notesSync.notesRef} -> ${remote}`);
+      }
+    }
   }
 
   const remainingTaskWorktree = findWorktreeForBranch(gitWorktrees(targetWorktree.path), options.taskBranch);

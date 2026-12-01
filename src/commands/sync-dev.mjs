@@ -20,6 +20,7 @@ import {
   statusShort,
 } from "../git.mjs";
 import { setupInstructions } from "../policy.mjs";
+import { isNotesStorageEnabled, syncNotesWithRemote } from "../notes.mjs";
 
 const usage = `
 Usage:
@@ -378,6 +379,14 @@ export async function runSyncDev(argv) {
       push: !options.noPush,
       abortOnConflict: options.abortOnConflict,
     });
+
+    if (!options.dryRun && !options.noPush && isNotesStorageEnabled(config) && config.notes?.autoSync !== false) {
+      syncNotesWithRemote(repoRoot, config, {
+        remote: options.remote,
+        push: false,
+        bestEffort: true,
+      });
+    }
 
     if (result.status === "up-to-date") {
       console.log(`Developer branch "${result.devBranch}" is already up to date with ${result.integrationRef}.`);

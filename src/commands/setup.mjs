@@ -14,6 +14,7 @@ import {
   validateDeveloperBranchName,
 } from "../git.mjs";
 import { createPromptReader, createSmartPrompter, promptSingleSelect } from "../tui-select.mjs";
+import { configureNotesGitConfig, isNotesStorageEnabled, syncNotesWithRemote } from "../notes.mjs";
 import { configureGitHooksSafely } from "./hooks-cmd.mjs";
 
 export { createPromptReader };
@@ -330,6 +331,23 @@ export async function runSetup(argv) {
       console.log("  pre-commit: featflow policy pre-commit");
       console.log("  pre-push:   featflow policy pre-push");
       console.log("  post-merge: featflow cleanup --post-merge || true");
+    }
+  }
+
+  if (isNotesStorageEnabled(config) || config.notes) {
+    const notesCfg = configureNotesGitConfig(repoRoot, config, { remote: options.remote });
+    if (notesCfg.applied.length > 0) {
+      console.log(`Git notes configured (${notesCfg.notesRef}): ${notesCfg.applied.join(", ")}`);
+    }
+    if (!options.localOnly && config.notes?.autoSync !== false) {
+      const pullRes = syncNotesWithRemote(repoRoot, config, {
+        remote: options.remote,
+        push: false,
+        bestEffort: true,
+      });
+      if (pullRes.status === "fast-forwarded" || pullRes.status === "merged" || pullRes.status === "merged-framed") {
+        console.log(`Synced existing remote notes (${notesCfg.notesRef}: ${pullRes.status}).`);
+      }
     }
   }
 

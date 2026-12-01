@@ -9,6 +9,7 @@ import {
   findRepoRoot,
   gitConfigGet,
 } from "../git.mjs";
+import { isNotesStorageEnabled, resolveNotesRef } from "../notes.mjs";
 
 const LOCAL_FEATURES_DIR = ".featflow/features";
 
@@ -26,6 +27,7 @@ Options:
   --status <status>   Initial status (default: planned).
   --program           Create a multi-phase program record under programs/ instead of active/.
   --local             Write to .featflow/features/ and add to .git/info/exclude (zero tracked files).
+  --tracked           Force writing under config.featuresDir even when featureStorage="notes".
   --dir <path>        Override features base directory.
   --update-pointer    Update current-feature.md pointer file when creating a feature record.
   --template          Print the resolved template to stdout without writing any file.
@@ -41,6 +43,7 @@ function parseArgs(argv) {
     status: "planned",
     program: false,
     local: false,
+    tracked: false,
     dir: "",
     updatePointer: false,
     templateOnly: false,
@@ -60,6 +63,10 @@ function parseArgs(argv) {
     }
     if (arg === "--local") {
       options.local = true;
+      continue;
+    }
+    if (arg === "--tracked") {
+      options.tracked = true;
       continue;
     }
     if (arg === "--update-pointer") {
@@ -211,8 +218,10 @@ export async function runNew(argv) {
   }
 
   const { config } = loadConfig(repoRoot);
-  const featuresBaseDir = options.dir || (options.local ? LOCAL_FEATURES_DIR : config.featuresDir);
-  const rawTemplate = loadTemplate(repoRoot, featuresBaseDir, options.program);
+  const useNotesLocal = !options.program && !options.tracked && !options.dir && isNotesStorageEnabled(config);
+  const isLocalStorage = options.local || useNotesLocal;
+  const featuresBaseDir = options.dir || (isLocalStorage ? LOCAL_FEATURES_DIR : config.featuresDir);
+  const rawTemplate = loadTemplate(repoRoot, options.dir || config.featuresDir, options.program);
 
   if (options.templateOnly) {
     process.stdout.write(rawTemplate);
@@ -270,11 +279,14 @@ export async function runNew(argv) {
   mkdirSync(path.dirname(absPath), { recursive: true });
   writeFileSync(absPath, rendered, "utf8");
 
-  if (options.local) {
+  if (isLocalStorage) {
     ensureGitInfoExclude(repoRoot, [".featflow/"]);
   }
 
-  if (!options.program && (options.updatePointer || existsSync(path.resolve(repoRoot, featuresBaseDir, "current-feature.md")))) {
+  if (
+    !options.program &&
+    (options.updatePointer || (!useNotesLocal && existsSync(path.resolve(repoRoot, featuresBaseDir, "current-feature.md"))))
+  ) {
     const pointerPath = path.resolve(repoRoot, featuresBaseDir, "current-feature.md");
     const existingPointer = existsSync(pointerPath) ? readFileSync(pointerPath, "utf8") : "";
     const lastCompletedMatch = existingPointer.match(/^last_completed:[ \t]*([^\r\n]*)$/m);
@@ -304,7 +316,11 @@ export async function runNew(argv) {
   }
 
   console.log(`Created ${options.program ? "program" : "feature"} record: ${relPath}`);
-  if (options.local) {
+  if (useNotesLocal) {
+    console.log(
+      `Stored locally under .featflow/features/ (zero tracked files; \`featflow finish\` will archive it to ${resolveNotesRef(config)}).`,
+    );
+  } else if (options.local) {
     console.log("Stored locally under .featflow/features/ (excluded via .git/info/exclude; zero tracked files added).");
   }
   console.log(`Next: fill Plan Details and run \`featflow plan-check ${relPath}\`.`);

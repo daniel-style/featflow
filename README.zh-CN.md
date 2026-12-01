@@ -143,7 +143,8 @@ main (发布分支，受保护)
 
 | 命令 | 说明 |
 | --- | --- |
-| `featflow new <slug>` | 使用项目模板或 `featflow` 内置模板新建 feature（或 `--program`）记录，自动填入时间戳、`owner` 与分支；加 `--local` 存到 `.featflow/features/` 并写入 `.git/info/exclude` 实现零入侵。 |
+| `featflow new <slug>` | 使用项目模板或 `featflow` 内置模板新建 feature（或 `--program`）记录，自动填入时间戳、`owner` 与分支；加 `--local`（或开启 `"featureStorage": "notes"`）存到 `.featflow/features/` 并写入 `.git/info/exclude` 实现零入侵。 |
+| `featflow notes <subcommand>` | 管理 Git Notes（`refs/notes/featflow`）feature 归档与双源检索：`list` / `show` / `search` / `history` / `archive` / `sync` / `migrate`（并提供顶层别名 `featflow list\|show\|search\|history`），透明兼容老 `features/done/*.md`。 |
 | `featflow skills <install\|status\|uninstall>` | 直接从已安装的 `@danielstyle/featflow` 包离线安装/更新/体检全局 Agent Skills（`featflow`、`featflow-issues`、`featflow-regression`），自动同步到 `~/.agents/skills/` 及已检测的 `~/.claude/skills/`、`~/.codex/skills/`、`~/.cursor/skills/`。 |
 | `featflow hooks <install\|uninstall\|status>` | 管理 Git hooks：`--local`（默认）在 `.git/hooks/` 中无损增删托管块，保留已有自定义 hook 且不改仓库文件；`--repo` 生成入库的 `.githooks/`。 |
 | `featflow init` | 自动探测项目配置、无损注入 `AGENTS.md`/`CLAUDE.md` 托管块、体检全局 Skill 与 CLI 就绪状态，并在 TTY 下提供方向键单选与多选勾选框。默认直接复用全局 Skills（需入库可显式加 `--with-repo-skills`，非交互自动同步全局可加 `--install-global-skills`）。支持 `--preset <minimal\|standard\|full>`、`--minimal`、`--merge`、`--with-codex-agents`、`--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>` 与 `--yes`。 |
@@ -182,6 +183,14 @@ main (发布分支，受保护)
   "developerBranchConfigKey": "featflow.developerBranch",
   "worktreeParent": null,
   "featuresDir": "features",
+  "featureStorage": "files",
+  "notes": {
+    "ref": "refs/notes/featflow",
+    "autoSync": true,
+    "autoArchiveOnFinish": true,
+    "recallInPromptHook": true,
+    "recallLimit": 3
+  },
   "trackFeaturesInGit": true,
   "trackCurrentFeaturePointer": false,
   "prefixes": ["feat", "fix", "chore", "docs", "test", "refactor", "perf", "security"],

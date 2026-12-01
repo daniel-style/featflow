@@ -10,6 +10,7 @@ import {
   remoteTrackingBranchExists,
 } from "../git.mjs";
 import { listFeatureFiles } from "../plan.mjs";
+import { isNotesStorageEnabled, listNoteEntries, resolveNotesRef } from "../notes.mjs";
 import { setupInstructions } from "../policy.mjs";
 import { countCommitsBehind } from "./sync-dev.mjs";
 
@@ -56,6 +57,13 @@ export async function runStatus(argv) {
   console.log(`Active feature records: ${activeFeatures.length > 0 ? activeFeatures.join(", ") : "(none)"}`);
   if (pausedFeatures.length > 0) {
     console.log(`Paused feature records: ${pausedFeatures.join(", ")}`);
+  }
+  const notesRef = resolveNotesRef(config);
+  const noteEntries = listNoteEntries(repoRoot, notesRef);
+  if (isNotesStorageEnabled(config) || noteEntries.length > 0) {
+    console.log(
+      `Feature storage: ${config.featureStorage} (${notesRef}, ${noteEntries.length} annotated commit(s))`,
+    );
   }
 
   let targetBranch = config.baseBranch;

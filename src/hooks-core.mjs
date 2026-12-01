@@ -4,7 +4,9 @@ import path from "node:path";
 
 import { changedFiles, matchesPattern } from "./changed-files.mjs";
 import { currentBranch } from "./git.mjs";
-import { validateActiveFeaturePlan } from "./plan.mjs";
+import { refExists, resolveNotesRef } from "./notes.mjs";
+import { recallFeaturesForPrompt } from "./notes-recall.mjs";
+import { listFeatureFiles, validateActiveFeaturePlan } from "./plan.mjs";
 import { checkWorkflowReady } from "./policy.mjs";
 import { evaluateFileSizeBudget } from "./size-check.mjs";
 
@@ -272,7 +274,7 @@ export function evaluatePreToolUse(repoRoot, config, payload, env = process.env)
   return { decision: "allow" };
 }
 
-export function evaluateUserPrompt(config, payload) {
+export function evaluateUserPrompt(config, payload, options = {}) {
   const lower = (payload.prompt ?? "").toLowerCase();
   const reminders = [];
 
@@ -304,17 +306,45 @@ export function evaluateUserPrompt(config, payload) {
     );
   }
 
-  if (reminders.length === 0) {
-    return { additionalContext: "" };
+  const sections = [];
+  if (reminders.length > 0) {
+    const modeNote =
+      config.mode === "developer-branch"
+        ? `Branch mode: developer-branch (base from \`git config ${config.developerBranchConfigKey}\`, finish with \`featflow finish <branch>\`).`
+        : `Branch mode: trunk (base from \`${config.baseBranch}\`, finish with \`featflow finish <branch>\`).`;
+    sections.push(`featflow reminders:\n- ${modeNote}\n- ${reminders.join("\n- ")}`);
   }
 
-  const modeNote =
-    config.mode === "developer-branch"
-      ? `Branch mode: developer-branch (base from \`git config ${config.developerBranchConfigKey}\`, finish with \`featflow finish <branch>\`).`
-      : `Branch mode: trunk (base from \`${config.baseBranch}\`, finish with \`featflow finish <branch>\`).`;
+  const repoRoot = options.repoRoot || "";
+  const shouldRecall =
+    Boolean(repoRoot) &&
+    config?.notes?.recallInPromptHook !== false &&
+    (config?.featureStorage === "notes" || Boolean(config?.notes) || refExists(resolveNotesRef(config), repoRoot));
+
+  if (shouldRecall && payload.prompt) {
+    try {
+      const recalled = recallFeaturesForPrompt(repoRoot, config, payload.prompt);
+      if (recalled.length > 0) {
+        const lines = recalled.map((item) => {
+          const loc = item.source === "note" ? `note@${item.commitSha?.slice(0, 8)}` : item.path;
+          const dec = item.decision ? ` | Decision: ${item.decision.slice(0, 120)}` : "";
+          return `- ${item.id} (${loc}): ${item.title}${dec}`;
+        });
+        sections.push(
+          [
+            "featflow related history (auto-recalled from git notes & legacy records):",
+            ...lines,
+            "Run `featflow show <id>` or `featflow history <path>` for full Plan / Decisions / Verification context.",
+          ].join("\n"),
+        );
+      }
+    } catch {
+      // Never block prompt submission on history recall errors
+    }
+  }
 
   return {
-    additionalContext: `featflow reminders:\n- ${modeNote}\n- ${reminders.join("\n- ")}`,
+    additionalContext: sections.join("\n\n"),
   };
 }
 
@@ -394,6 +424,13 @@ export function evaluateStopGate(repoRoot, config, env = process.env) {
 
   if (files.some((file) => file.startsWith(`${config.featuresDir}/`))) {
     recommendations.push("Feature records changed: ensure `Verification` and `Handoff` sections reflect actual results.");
+  } else if (
+    config.featureStorage === "notes" &&
+    listFeatureFiles(repoRoot, ".featflow/features", "active").length > 0
+  ) {
+    recommendations.push(
+      `Active local feature record present: ensure \`Verification\` and \`Handoff\` are updated before \`featflow finish\` archives it to \`${resolveNotesRef(config)}\`.`,
+    );
   }
 
   if (recommendations.length === 0) {

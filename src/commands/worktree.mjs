@@ -15,6 +15,7 @@ import {
   validateTaskBranchName,
 } from "../git.mjs";
 import { setupInstructions } from "../policy.mjs";
+import { isNotesStorageEnabled, syncNotesWithRemote } from "../notes.mjs";
 import { syncDeveloperBranchWithIntegration } from "./sync-dev.mjs";
 
 const usage = `
@@ -215,6 +216,15 @@ export function createTaskWorktree(repoRoot, config, options = {}, preflighted =
     for (const cmd of config.postWorktreeCreate) {
       execWrite(cmd, [], plan.worktreePath, { dryRun: options.dryRun, shell: true });
     }
+  }
+
+  if (
+    !options.dryRun &&
+    !options.noPush &&
+    isNotesStorageEnabled(config) &&
+    config.notes?.autoSync !== false
+  ) {
+    syncNotesWithRemote(repoRoot, config, { push: false, bestEffort: true });
   }
 
   return {

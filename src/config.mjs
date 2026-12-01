@@ -54,6 +54,14 @@ export const DEFAULT_SYNC_INTEGRATION_CONFIG = {
   pushAfterSync: true,
 };
 
+export const DEFAULT_NOTES_CONFIG = {
+  ref: "refs/notes/featflow",
+  autoSync: true,
+  autoArchiveOnFinish: true,
+  recallInPromptHook: true,
+  recallLimit: 3,
+};
+
 export const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function presetConfig(mode = "trunk") {
@@ -70,6 +78,7 @@ export function presetConfig(mode = "trunk") {
       developerBranchConfigKey: "featflow.developerBranch",
       worktreeParent: null,
       featuresDir: "features",
+      featureStorage: "files",
       trackFeaturesInGit: true,
       trackCurrentFeaturePointer: false,
       prefixes: [...DEFAULT_PREFIXES],
@@ -98,6 +107,7 @@ export function presetConfig(mode = "trunk") {
       developerBranchConfigKey: "featflow.developerBranch",
       worktreeParent: null,
       featuresDir: "features",
+      featureStorage: "files",
       trackFeaturesInGit: true,
       trackCurrentFeaturePointer: false,
       prefixes: [...DEFAULT_PREFIXES],
@@ -247,6 +257,50 @@ export function resolveSyncIntegrationConfig(config) {
   return { ...DEFAULT_SYNC_INTEGRATION_CONFIG };
 }
 
+export function normalizeNotesConfig(rawNotes) {
+  if (rawNotes === false) {
+    return {
+      ...DEFAULT_NOTES_CONFIG,
+      autoSync: false,
+      autoArchiveOnFinish: false,
+      recallInPromptHook: false,
+    };
+  }
+  if (rawNotes === true) {
+    return { ...DEFAULT_NOTES_CONFIG };
+  }
+  if (!isPlainObject(rawNotes)) {
+    return null;
+  }
+  const rawRef =
+    typeof rawNotes.ref === "string" && rawNotes.ref.trim()
+      ? rawNotes.ref.trim()
+      : DEFAULT_NOTES_CONFIG.ref;
+  const ref = rawRef.startsWith("refs/notes/")
+    ? rawRef
+    : rawRef.startsWith("notes/")
+      ? `refs/${rawRef}`
+      : `refs/notes/${rawRef}`;
+  const recallLimit =
+    typeof rawNotes.recallLimit === "number" && Number.isFinite(rawNotes.recallLimit) && rawNotes.recallLimit >= 0
+      ? Math.floor(rawNotes.recallLimit)
+      : DEFAULT_NOTES_CONFIG.recallLimit;
+  return {
+    ref,
+    autoSync: rawNotes.autoSync !== false,
+    autoArchiveOnFinish: rawNotes.autoArchiveOnFinish !== false,
+    recallInPromptHook: rawNotes.recallInPromptHook !== false,
+    recallLimit,
+  };
+}
+
+export function resolveNotesConfig(config) {
+  if (config && isPlainObject(config.notes)) {
+    return normalizeNotesConfig(config.notes);
+  }
+  return { ...DEFAULT_NOTES_CONFIG };
+}
+
 export function resolveWorktreeParent(repoRoot, config) {
   const mainRoot = findMainRepoRoot(repoRoot) ?? repoRoot;
   if (config.worktreeParent) {
@@ -289,9 +343,19 @@ export function loadConfig(startCwd = process.cwd()) {
     ...(isPlainObject(raw.dangerousCommands) ? raw.dangerousCommands : {}),
   };
 
+  const featureStorage =
+    typeof raw.featureStorage === "string" && raw.featureStorage.trim()
+      ? raw.featureStorage.trim().toLowerCase()
+      : base.featureStorage;
+  if (!["files", "notes"].includes(featureStorage)) {
+    throw new Error(`Unsupported featureStorage "${featureStorage}". Expected "files" or "notes".`);
+  }
+
   const merged = {
     ...base,
     ...raw,
+    featureStorage,
+    notes: normalizeNotesConfig(raw.notes) ?? (featureStorage === "notes" ? { ...DEFAULT_NOTES_CONFIG } : null),
     dangerousCommands,
     issues: normalizeIssuesConfig(raw.issues),
     fileSizeBudget: normalizeFileSizeBudget(raw.fileSizeBudget),

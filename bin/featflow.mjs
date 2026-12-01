@@ -13,6 +13,7 @@ import { runHooks } from "../src/commands/hooks-cmd.mjs";
 import { runInit } from "../src/commands/init.mjs";
 import { runIssue } from "../src/commands/issue.mjs";
 import { runNew } from "../src/commands/new.mjs";
+import { runNotes } from "../src/commands/notes-cmd.mjs";
 import { runPlanCheck } from "../src/commands/plan-check.mjs";
 import { runPolicy } from "../src/commands/policy-cmd.mjs";
 import { runPrCleanup } from "../src/commands/pr-cleanup.mjs";
@@ -36,6 +37,11 @@ Usage:
 
 Commands:
   new           Create a feature or program record from repo or built-in template (--local for zero-footprint)
+  notes         Git Notes feature records & dual-source queries (list | show | search | history | archive | sync | migrate)
+  list          Alias for "featflow notes list"
+  show          Alias for "featflow notes show"
+  search        Alias for "featflow notes search"
+  history       Alias for "featflow notes history"
   skills        Install/sync/inspect global Agent Skills across Antigravity, Claude Code, Codex, and Cursor
   hooks         Install/uninstall/inspect Git hooks (--local into .git/hooks/ or --repo into .githooks/)
   init          Auto-detect repo config, inject AGENTS.md block, and scaffold featflow (--minimal for lightweight)
@@ -66,6 +72,11 @@ Run "featflow <command> --help" for command-specific options.
 
 const commands = {
   new: runNew,
+  notes: runNotes,
+  list: (rest) => runNotes(rest, "list"),
+  show: (rest) => runNotes(rest, "show"),
+  search: (rest) => runNotes(rest, "search"),
+  history: (rest) => runNotes(rest, "history"),
   skills: runSkills,
   hooks: runHooks,
   init: runInit,

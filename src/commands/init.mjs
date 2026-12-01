@@ -6,10 +6,12 @@ import {
   CONFIG_FILENAME,
   DEFAULT_FILE_SIZE_BUDGET,
   DEFAULT_ISSUES_CONFIG,
+  DEFAULT_NOTES_CONFIG,
   DEFAULT_REGRESSION_CONFIG,
   packageRoot,
   presetConfig,
 } from "../config.mjs";
+import { configureNotesGitConfig } from "../notes.mjs";
 import { applyDetectedConfig, detectRepoEnvironment } from "../detect.mjs";
 import { fail, findRepoRoot, gitConfigGet } from "../git.mjs";
 import { INIT_USAGE, parseInitArgs } from "../init-args.mjs";
@@ -102,6 +104,13 @@ export async function runInit(argv) {
         config.regression = { ...DEFAULT_REGRESSION_CONFIG };
         configChangedInMerge = true;
       }
+      if (options.featureStorage && config.featureStorage !== options.featureStorage) {
+        config.featureStorage = options.featureStorage;
+        if (options.featureStorage === "notes" && !config.notes) {
+          config.notes = { ...DEFAULT_NOTES_CONFIG };
+        }
+        configChangedInMerge = true;
+      }
     } else {
       try {
         config = presetConfig(options.mode);
@@ -116,6 +125,12 @@ export async function runInit(argv) {
         });
       }
       if (options.featuresDir) config.featuresDir = options.featuresDir;
+      if (options.featureStorage) {
+        config.featureStorage = options.featureStorage;
+        if (options.featureStorage === "notes") {
+          config.notes = { ...DEFAULT_NOTES_CONFIG };
+        }
+      }
       if (options.finishTarget) {
         if (config.mode !== "trunk" || !["merge", "pr"].includes(options.finishTarget)) {
           fail(`--finish-target "${options.finishTarget}" is only valid in trunk mode ("merge" or "pr").`, INIT_USAGE);
@@ -297,6 +312,19 @@ export async function runInit(argv) {
             `Generated legacy size baseline ${baseRes.baselineFile} (${baseRes.entryCount} oversized file(s) ratcheted so existing code passes immediately).`,
           );
         }
+      }
+    }
+
+    if (config.featureStorage === "notes") {
+      try {
+        const notesCfg = configureNotesGitConfig(repoRoot, config);
+        if (notesCfg.applied.length > 0) {
+          notices.push(`Configured Git notes (${notesCfg.notesRef}): ${notesCfg.applied.join(", ")}.`);
+        }
+      } catch (error) {
+        notices.push(
+          `[WARN] Could not configure Git notes settings automatically: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     }
 

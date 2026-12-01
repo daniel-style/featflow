@@ -12,3 +12,7 @@ export * from "./issues.mjs";
 export * from "./size-check.mjs";
 export * from "./regression.mjs";
 export * from "./skills-manager.mjs";
+export * from "./notes.mjs";
+export * from "./notes-query.mjs";
+export * from "./notes-recall.mjs";
+export * from "./notes-migrate.mjs";

@@ -143,7 +143,8 @@ main (release, protected)
 
 | Command | Description |
 | --- | --- |
-| `featflow new <slug> [options]` | Create a feature (or `--program`) record from the repo template or `featflow`'s built-in template, auto-filling timestamps, `owner`, and branch. Pass `--local` to store under `.featflow/features/` (excluded via `.git/info/exclude`, zero tracked files). |
+| `featflow new <slug> [options]` | Create a feature (or `--program`) record from the repo template or `featflow`'s built-in template, auto-filling timestamps, `owner`, and branch. Pass `--local` (or enable `"featureStorage": "notes"`) to store active records under `.featflow/features/` (excluded via `.git/info/exclude`, zero tracked files). |
+| `featflow notes <subcommand>` | Manage Git Notes feature storage (`refs/notes/featflow`) & dual-source queries: `list`, `show`, `search`, `history`, `archive`, `sync`, and `migrate` (with top-level aliases `featflow list\|show\|search\|history`). Transparently reads both `refs/notes/featflow` and legacy `features/done/*.md`. |
 | `featflow skills <install\|status\|uninstall>` | Install, inspect, or uninstall global Agent Skills (`featflow`, `featflow-issues`, `featflow-regression`) directly from the installed package into `~/.agents/skills/` and detected `~/.claude/skills/`, `~/.codex/skills/`, `~/.cursor/skills/` (offline, always version-matched with your CLI). |
 | `featflow hooks <install\|uninstall\|status>` | Manage Git hooks: `--local` (default) adds/removes fenced blocks inside `.git/hooks/` without modifying repo files or overwriting custom hooks; `--repo` installs tracked `.githooks/`. |
 | `featflow init [options]` | Auto-detect repo config, inject managed `AGENTS.md`/`CLAUDE.md` block, check global Skills & CLI readiness, and interactively pick guardrails & AI coding-agent hooks with arrow-key single/multi-select prompts. Reuses global Skills by default (pass `--with-repo-skills` to embed `.agents/skills/` in the repo, or `--install-global-skills` to auto-sync global skills). Supports `--preset <minimal\|standard\|full>`, `--minimal`, `--merge`, `--with-codex-agents`, `--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>`, and `--yes`. |
@@ -182,6 +183,14 @@ main (release, protected)
   "developerBranchConfigKey": "featflow.developerBranch",
   "worktreeParent": null,
   "featuresDir": "features",
+  "featureStorage": "files",
+  "notes": {
+    "ref": "refs/notes/featflow",
+    "autoSync": true,
+    "autoArchiveOnFinish": true,
+    "recallInPromptHook": true,
+    "recallLimit": 3
+  },
   "trackFeaturesInGit": true,
   "trackCurrentFeaturePointer": false,
   "prefixes": ["feat", "fix", "chore", "docs", "test", "refactor", "perf", "security"],
