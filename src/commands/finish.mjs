@@ -21,7 +21,6 @@ import { isNotesStorageEnabled, syncNotesWithRemote } from "../notes.mjs";
 import { archiveFeatureFileToNotes } from "../notes-migrate.mjs";
 import { setupInstructions } from "../policy.mjs";
 import { evaluateFileSizeBudget } from "../size-check.mjs";
-import { cleanupMergedTaskBranches } from "./cleanup.mjs";
 import { syncDeveloperBranchWithIntegration } from "./sync-dev.mjs";
 import { planVerifyCommands } from "./verify.mjs";
 
@@ -353,18 +352,9 @@ export async function runFinish(argv) {
     });
   }
 
-  if (!options.keepBranch && localBranchExists(options.taskBranch, targetWorktree.path)) {
+  if (!options.keepBranch && !options.keepWorktree && localBranchExists(options.taskBranch, targetWorktree.path)) {
     runWrite("git", ["branch", "-d", options.taskBranch], targetWorktree.path, { dryRun: options.dryRun });
   }
-
-  cleanupMergedTaskBranches({
-    cwd: targetWorktree.path,
-    config,
-    targetBranch,
-    developerBranch,
-    dryRun: options.dryRun,
-    excludeBranches: options.keepBranch || options.keepWorktree ? [options.taskBranch] : [],
-  });
 
   const prefix = options.dryRun ? "Dry run complete:" : "Target branch updated:";
   const suffix = hasRemote ? "" : " (local only)";

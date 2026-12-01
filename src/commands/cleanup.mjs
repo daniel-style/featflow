@@ -8,8 +8,10 @@ import {
   isAncestor,
   isInsidePath,
   isTaskBranch,
+  isUntouchedTaskBranch,
   localBranches,
   localBranchExists,
+  revParse,
   runWrite,
   statusShort,
 } from "../git.mjs";
@@ -22,12 +24,13 @@ Usage:
 Removes local task branches and their clean worktrees once the branch tip is
 already merged into the target base branch (developer branch in developer-branch
 mode, or baseBranch in trunk mode). Never removes protected branches, unmerged
-branches, dirty worktrees, or another developer's task branches.
+branches, unstarted 0-commit branches, dirty worktrees, or another developer's
+task branches.
 
 Options:
   --developer <branch>   Override configured developer branch.
   --dry-run              Print mutating commands without running them.
-  --post-merge           Run as a best-effort post-merge hook; only acts on the target branch.
+  --post-merge           Run as a best-effort post-merge hook; only acts on branches merged by the merge.
   -h, --help             Show this help.
 `.trim();
 
@@ -73,6 +76,8 @@ export function cleanupMergedTaskBranches({
   developerBranch = "",
   dryRun = false,
   excludeBranches = [],
+  onlyMergedSince = "",
+  postMerge = false,
   quiet = false,
 }) {
   const current = currentBranch(cwd);
@@ -97,6 +102,19 @@ export function cleanupMergedTaskBranches({
     }
 
     if (!isAncestor(taskBranch, targetBranch, cwd)) {
+      continue;
+    }
+
+    if (onlyMergedSince && isAncestor(taskBranch, onlyMergedSince, cwd)) {
+      continue;
+    }
+
+    if (isUntouchedTaskBranch(taskBranch, cwd)) {
+      result.skipped.push({
+        branch: taskBranch,
+        reason: "unstarted-branch",
+        detail: "no commits since branching",
+      });
       continue;
     }
 
@@ -147,45 +165,56 @@ export function cleanupMergedTaskBranches({
   }
 
   if (!quiet) {
-    printCleanupSummary(result, { dryRun });
+    printCleanupSummary(result, { dryRun, postMerge });
   }
 
   return result;
 }
 
-function printCleanupSummary(result, { dryRun = false } = {}) {
+function printCleanupSummary(result, { dryRun = false, postMerge = false } = {}) {
   const prefix = dryRun ? "Would clean" : "Cleaned";
+  let printed = false;
   for (const item of result.removedWorktrees) {
     console.log(`${prefix} worktree for ${item.branch}: ${item.path}`);
+    printed = true;
   }
   for (const branch of result.removedBranches) {
     console.log(`${prefix} merged task branch: ${branch}`);
+    printed = true;
   }
   for (const item of result.skipped) {
     if (item.reason === "dirty-worktree") {
       console.error(`Skipped ${item.branch}: worktree is dirty.\n${item.detail}`);
+      printed = true;
     } else if (item.reason === "current-worktree") {
       console.error(`Skipped ${item.branch}: current process is inside ${item.detail}`);
+      printed = true;
+    } else if (item.reason === "unstarted-branch") {
+      if (!postMerge) {
+        console.log(`Skipped ${item.branch}: unstarted branch (no commits since branching).`);
+        printed = true;
+      }
     } else {
       console.error(`Skipped ${item.branch}: ${item.reason}`);
+      printed = true;
     }
   }
   for (const item of result.errors) {
     console.error(`Failed to ${item.action} for ${item.branch}: ${item.message}`);
+    printed = true;
   }
 
-  if (
-    result.removedBranches.length === 0 &&
-    result.removedWorktrees.length === 0 &&
-    result.skipped.length === 0 &&
-    result.errors.length === 0
-  ) {
+  if (!printed && !postMerge) {
     console.log("No merged local task branches to clean.");
   }
 }
 
 export async function runCleanup(argv) {
   const options = parseArgs(argv);
+  if (options.postMerge && process.env.FEATFLOW_INTERNAL_FINISH === "1") {
+    return;
+  }
+
   const { config, repoRoot } = loadConfig(process.cwd());
 
   let targetBranch = config.baseBranch;
@@ -207,12 +236,22 @@ export async function runCleanup(argv) {
     }
   }
 
+  let onlyMergedSince = "";
+  if (options.postMerge) {
+    const origHead = revParse("ORIG_HEAD", repoRoot);
+    if (origHead) {
+      onlyMergedSince = origHead;
+    }
+  }
+
   const result = cleanupMergedTaskBranches({
     cwd: repoRoot,
     config,
     targetBranch,
     developerBranch,
     dryRun: options.dryRun,
+    onlyMergedSince,
+    postMerge: options.postMerge,
   });
 
   if (!options.postMerge && result.errors.length > 0) {

@@ -292,6 +292,37 @@ export function isAncestor(ancestorRef, descendantRef, cwd) {
   return runStatus("git", ["merge-base", "--is-ancestor", ancestorRef, descendantRef], cwd) === 0;
 }
 
+export function revParse(ref, cwd) {
+  const result = runReadSoft("git", ["rev-parse", "--verify", "--quiet", ref], cwd);
+  return result.status === 0 ? result.stdout : "";
+}
+
+export function isUntouchedTaskBranch(branchName, cwd) {
+  const tipSha = revParse(`refs/heads/${branchName}`, cwd);
+  if (!tipSha) {
+    return false;
+  }
+
+  const baseSha = gitConfigGet(`branch.${branchName}.featflowBaseSha`, cwd);
+  if (baseSha && baseSha === tipSha) {
+    return true;
+  }
+
+  // Fallback for branches created outside `featflow worktree` (e.g. raw `git worktree add -b` / `git checkout -b`):
+  // if the branch reflog only contains its initial creation entry, no commits were ever made on this branch.
+  if (!baseSha) {
+    const reflog = runReadSoft("git", ["reflog", "show", "--format=%gs", "-n", "2", `refs/heads/${branchName}`], cwd);
+    if (reflog.status === 0 && reflog.stdout) {
+      const entries = reflog.stdout.split(/\r?\n/).filter(Boolean);
+      if (entries.length === 1 && /^branch: Created from\b/.test(entries[0])) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 export function isTaskBranch(branchName, config, developerBranch = "") {
   const slashIndex = branchName.indexOf("/");
   if (slashIndex === -1) {

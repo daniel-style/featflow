@@ -10,6 +10,7 @@ import {
   gitConfigGet,
   gitWorktrees,
   localBranchExists,
+  revParse,
   runWrite,
   sanitizeBranchForDir,
   validateTaskBranchName,
@@ -211,6 +212,15 @@ export function createTaskWorktree(repoRoot, config, options = {}, preflighted =
     : ["worktree", "add", "-b", plan.branch, plan.worktreePath, plan.baseRef];
 
   execWrite("git", addArgs, repoRoot, { dryRun: options.dryRun });
+
+  if (!plan.branchExists && !options.dryRun) {
+    const baseSha = revParse(`refs/heads/${plan.branch}`, repoRoot);
+    if (baseSha) {
+      execWrite("git", ["config", `branch.${plan.branch}.featflowBaseSha`, baseSha], repoRoot, {
+        dryRun: options.dryRun,
+      });
+    }
+  }
 
   if (!options.skipPostCreate && config.postWorktreeCreate.length > 0) {
     for (const cmd of config.postWorktreeCreate) {
