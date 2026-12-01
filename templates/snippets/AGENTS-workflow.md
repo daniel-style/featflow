@@ -11,8 +11,8 @@
 
 - Do not edit tracked files directly on protected branches (`main`, `dev`, or your configured developer branch) unless explicitly requested.
 - Check workflow status with `featflow status` (in `developer-branch` mode, run `featflow setup <branch>` once per checkout).
-- Create a dedicated worktree per task with `featflow worktree <prefix>/<task-name>` and finish with `featflow finish <branch>`.
-- Whenever opening or pushing to a GitHub pull request, monitor CI checks with `featflow pr-watch <pr>` until completion; on failure, diagnose from the extracted failed step logs and fix before final handoff.
+- Create a dedicated worktree per task with `featflow worktree <prefix>/<task-name>` and finish with `featflow finish <branch>` (pass `--verify` or set `verifyOnFinish: true` to enforce `verifyCommands` + size-check before merging).
+- Whenever opening or pushing to a GitHub pull request, monitor CI checks with `featflow pr-watch <pr>` until completion (the `Stop` hook also checks open PR CI status); on failure, diagnose from the extracted failed step logs and fix before final handoff.
 
 ### Feature Planning Workflow
 

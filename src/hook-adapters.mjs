@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { changedFiles } from "./changed-files.mjs";
+import { findRepoRoot } from "./git.mjs";
 import {
   evaluatePostToolUse,
   evaluatePreToolUse,
@@ -22,8 +23,54 @@ export const SUPPORTED_HOOK_EVENTS = {
   cursor: ["before-submit-prompt", "user-prompt", "pre-tool-use", "post-tool-use", "stop"],
 };
 
-export function resolveHookCwd(rawInput, fallbackCwd = process.cwd()) {
+function resolveExistingDirForPath(rawPath, baseDir) {
+  if (!rawPath || typeof rawPath !== "string") {
+    return null;
+  }
+  const trimmed = rawPath.trim();
+  if (!trimmed) {
+    return null;
+  }
+  let current = path.isAbsolute(trimmed) ? trimmed : path.resolve(baseDir, trimmed);
+  while (true) {
+    if (existsSync(current)) {
+      try {
+        return statSync(current).isDirectory() ? current : path.dirname(current);
+      } catch {
+        return path.dirname(current);
+      }
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
+}
+
+function extractCommandTargetDirs(command) {
+  const dirs = [];
+  if (!command || typeof command !== "string") {
+    return dirs;
+  }
+  const patterns = [
+    /^\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/,
+    /\bgit\s+-C\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/,
+    /\bpnpm\s+(?:--dir|-C)\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/,
+  ];
+  for (const regex of patterns) {
+    const match = command.match(regex);
+    const value = match?.[1] || match?.[2] || match?.[3] || "";
+    if (value && value !== "-" && !value.startsWith("$")) {
+      dirs.push(value);
+    }
+  }
+  return dirs;
+}
+
+export function resolveHookCwd(rawInput, fallbackCwd = process.cwd(), adapter = "") {
   const input = rawInput && typeof rawInput === "object" ? rawInput : {};
+  let baseCwd = fallbackCwd;
   const candidates = [
     input.cwd,
     Array.isArray(input.workspacePaths) ? input.workspacePaths[0] : null,
@@ -31,10 +78,46 @@ export function resolveHookCwd(rawInput, fallbackCwd = process.cwd()) {
   ];
   for (const candidate of candidates) {
     if (typeof candidate === "string" && candidate.trim() && existsSync(candidate.trim())) {
-      return candidate.trim();
+      baseCwd = candidate.trim();
+      break;
     }
   }
-  return fallbackCwd;
+
+  const payload = normalizeHookPayload(adapter, rawInput);
+  for (const filePath of payload.filePaths) {
+    const dir = resolveExistingDirForPath(filePath, baseCwd);
+    const repoRoot = dir ? findRepoRoot(dir) : null;
+    if (repoRoot) {
+      return repoRoot;
+    }
+  }
+  for (const cmdDir of extractCommandTargetDirs(payload.command)) {
+    const dir = resolveExistingDirForPath(cmdDir, baseCwd);
+    const repoRoot = dir ? findRepoRoot(dir) : null;
+    if (repoRoot) {
+      return repoRoot;
+    }
+  }
+
+  return baseCwd;
+}
+
+export function adapterAllowOutput(adapter, event) {
+  if (adapter === "antigravity") {
+    return event === "pre-tool-use"
+      ? { stdout: `${JSON.stringify({ decision: "allow" })}\n`, exitCode: 0 }
+      : { stdout: "{}\n", exitCode: 0 };
+  }
+  if (adapter === "cursor") {
+    if (event === "before-submit-prompt" || event === "user-prompt") {
+      return { stdout: `${JSON.stringify({ continue: true })}\n`, exitCode: 0 };
+    }
+    if (event === "pre-tool-use") {
+      return { stdout: `${JSON.stringify({ permission: "allow" })}\n`, exitCode: 0 };
+    }
+    return { stdout: "{}\n", exitCode: 0 };
+  }
+  return { exitCode: 0 };
 }
 
 function formatSizeFailureReason(result) {
@@ -128,6 +211,13 @@ function runAntigravityHook(event, rawInput, payload, { repoRoot, config, env })
 
 function runCursorHook(event, payload, { repoRoot, config, env }) {
   if (event === "before-submit-prompt" || event === "user-prompt") {
+    const result = evaluateUserPrompt(config, payload, { repoRoot });
+    if (result.additionalContext) {
+      return {
+        stdout: `${JSON.stringify({ continue: true, additional_context: result.additionalContext })}\n`,
+        exitCode: 0,
+      };
+    }
     return { stdout: `${JSON.stringify({ continue: true })}\n`, exitCode: 0 };
   }
 

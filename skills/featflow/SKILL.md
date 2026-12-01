@@ -44,8 +44,8 @@ Inspect `.featflow.json` (or run `featflow status`) to determine the repository'
   - Finish: `featflow finish <branch>` merges into `baseBranch` (when `finishTarget: "merge"`) or pushes the task branch for a pull request (when `finishTarget: "pr"` or `--pr`, followed by `featflow pr-cleanup <pr>` after merge).
 - **`developer-branch` mode (team workflow)**:
   - Protected branches: `main` (release) and `dev` (team integration).
-  - Personal developer branch: stored in `git config featflow.developerBranch` (configured once via `featflow setup <name>`).
-  - Integration sync: `featflow sync-dev` merges the latest `origin/dev` into your personal developer branch; `featflow worktree` and `featflow finish` also auto-sync `origin/dev` into your developer branch by default (cleanly aborting with `git merge --abort` on conflicts; configurable via `.featflow.json` `syncIntegration` or skipped once with `--no-sync-dev`).
+  - Personal developer branch: stored in `git config featflow.developerBranch` (configured once via `featflow setup <name>`). Protected from direct edits/commits by default (`protectDeveloperBranch: true`).
+  - Integration sync: `featflow sync-dev` merges the latest `origin/dev` into your personal developer branch (and automatically copies any Squash/Rebase merged PR feature notes onto the new merge commit); `featflow worktree` and `featflow finish` also auto-sync `origin/dev` into your developer branch by default (cleanly aborting with `git merge --abort` on conflicts; configurable via `.featflow.json` `syncIntegration` or skipped once with `--no-sync-dev`).
   - Task branch format: `<prefix>/<developer>-<short-kebab-title>` (e.g., `feat/alice-oauth-pkce`). Never use `<developer>/...` because Git cannot store both `<developer>` and `<developer>/...` refs simultaneously.
   - Finish: `featflow finish <branch>` syncs `origin/dev` into the personal developer branch, merges the task branch, pushes it (unless `--no-push`), and removes the clean worktree and local task branch. Open `<developer> -> dev` or `dev -> main` PRs only when the user explicitly requests team integration or release promotion.
 
@@ -118,7 +118,7 @@ Use a program record (`features/programs/YYYY-MM-DD-short-kebab-program.md` from
 4. If linked to a program, update the program's phase index row to `done` and refresh `Resume Notes` (old `features/done/...` links resolve automatically via `featflow show`).
 5. If the repository tracks `features/current-feature.md`, clear `active_feature:`, set `status: none`, and update `last_completed`.
 6. Commit all changes (including the `done` record) on the task branch with a focused Conventional Commit message.
-7. Run `featflow finish <branch>` (or pass `--no-push` for local-only, or `--pr` if opening a pull request):
+7. Run `featflow finish <branch>` (add `--verify` to run matching `verifyCommands` + size-check before merge, `--no-push` for local-only, or `--pr` if opening a pull request):
    - In merge workflows (`developer-branch` or `trunk` with `finishTarget: "merge"`), this merges the verified branch into the target base, pushes if configured, and cleans up the clean worktree and local task branch.
    - In PR workflows (`--pr`, `finishTarget: "pr"`, or whenever opening a team integration PR such as `<developer> -> dev`), open the pull request as requested, then **monitor CI with `featflow pr-watch <pr>`** until checks complete:
      - If any GitHub Actions check fails, inspect the automatically extracted `--log-failed` output from `featflow pr-watch`, diagnose the root cause, and present a concrete fix plan (or fix in a task worktree, push, and re-run `featflow pr-watch <pr>` directly when the user has already authorized fixing until green).

@@ -84,6 +84,18 @@ export function evaluatePreCommit(repoRoot, config, env = process.env) {
     };
   }
 
+  if (
+    config.mode === "developer-branch" &&
+    config.protectDeveloperBranch !== false &&
+    ready.developerBranch &&
+    branch === ready.developerBranch
+  ) {
+    return {
+      ok: false,
+      message: `Refusing to commit directly on developer branch "${branch}". Create a task worktree first using: featflow worktree <prefix>/<task> (or bypass once with FEATFLOW_BOOTSTRAP=1).`,
+    };
+  }
+
   if (config.fileSizeBudget?.enforceInPreCommit && env.FEATFLOW_SKIP_SIZE_CHECK !== "1") {
     const stagedRes = runReadSoft(
       "git",

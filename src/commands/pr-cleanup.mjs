@@ -6,6 +6,7 @@ import {
   fail,
   findWorktreeForBranch,
   findWorktreeForPath,
+  gitConfigGet,
   gitWorktrees,
   isAncestor,
   isInsidePath,
@@ -134,6 +135,16 @@ export async function runPrCleanup(argv) {
   }
 
   const baseBranch = pr.baseRefName;
+  const branchName = options.branch || pr.headRefName;
+  if (config.mode === "developer-branch") {
+    const devBranch = gitConfigGet(config.developerBranchConfigKey, repoRoot);
+    if (devBranch && branchName === devBranch) {
+      fail(
+        `PR #${pr.number} merges your persistent developer branch "${branchName}" into "${baseBranch}". Run \`featflow sync-dev\` instead so "${branchName}" fast-forwards and preserves any squashed feature notes without deleting "${branchName}".`,
+      );
+    }
+  }
+
   const baseWorktree = findWorktreeForBranch(initialWorktrees, baseBranch);
   if (!baseWorktree) {
     fail(`Could not find a local worktree checked out on "${baseBranch}".`);
@@ -141,7 +152,6 @@ export async function runPrCleanup(argv) {
 
   ensureCleanWorktree(baseWorktree.path, baseBranch);
 
-  const branchName = options.branch || pr.headRefName;
   const expectedHeadOid = pr.headRefOid;
   const mergeCommitOid = pr.mergeCommit?.oid;
   const targetWorktree = options.worktree

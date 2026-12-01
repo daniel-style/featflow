@@ -21,6 +21,7 @@ import {
 } from "../git.mjs";
 import { setupInstructions } from "../policy.mjs";
 import { isNotesStorageEnabled, syncNotesWithRemote } from "../notes.mjs";
+import { preserveSquashedDeveloperPrNotes } from "../pr-hooks.mjs";
 
 const usage = `
 Usage:
@@ -100,6 +101,7 @@ function runGitAction(args, cwd, { dryRun = false, silent = false } = {}) {
     cwd,
     encoding: "utf8",
     stdio: silent ? ["ignore", "pipe", "pipe"] : "inherit",
+    env: { ...process.env, FEATFLOW_INTERNAL_FINISH: "1" },
   });
   if (result.error) {
     throw new Error(`${formatCommand("git", args)} failed: ${result.error.message}`);
@@ -380,11 +382,20 @@ export async function runSyncDev(argv) {
       abortOnConflict: options.abortOnConflict,
     });
 
-    if (!options.dryRun && !options.noPush && isNotesStorageEnabled(config) && config.notes?.autoSync !== false) {
-      syncNotesWithRemote(repoRoot, config, {
-        remote: options.remote,
-        push: false,
-        bestEffort: true,
+    if (!options.dryRun && isNotesStorageEnabled(config)) {
+      if (!options.noPush && config.notes?.autoSync !== false) {
+        syncNotesWithRemote(repoRoot, config, {
+          remote: options.remote,
+          push: false,
+          bestEffort: true,
+        });
+      }
+      preserveSquashedDeveloperPrNotes(repoRoot, config, {
+        devBranch: result.devBranch,
+        integrationBranch: config.integrationBranch || config.baseBranch || "dev",
+        remote: options.remote || config.remote || "origin",
+        dryRun: options.dryRun,
+        push: !options.noPush,
       });
     }
 

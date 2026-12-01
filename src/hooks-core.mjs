@@ -7,7 +7,8 @@ import { currentBranch } from "./git.mjs";
 import { refExists, resolveNotesRef } from "./notes.mjs";
 import { recallFeaturesForPrompt } from "./notes-recall.mjs";
 import { listFeatureFiles, validateActiveFeaturePlan } from "./plan.mjs";
-import { checkWorkflowReady } from "./policy.mjs";
+import { checkWorkflowReady, isBootstrapAllowed } from "./policy.mjs";
+import { inspectOpenPrCiForStopGate } from "./pr-hooks.mjs";
 import { evaluateFileSizeBudget } from "./size-check.mjs";
 
 const MUTATING_SHELL_PATTERNS = [
@@ -25,6 +26,8 @@ const WORKFLOW_MUTATING_PATTERNS = [
   /\bgit\s+worktree\s+(?:add|remove|prune)\b/,
   /\bfeatflow\s+(?:worktree|finish)\b/,
 ];
+
+const DIRECT_GIT_MUTATE_RE = /\bgit\s+(?:add|commit|merge|rebase|rm|mv)\b/;
 
 export function extractCodexPatchPaths(patchText) {
   const paths = [];
@@ -220,7 +223,7 @@ export function evaluatePreToolUse(repoRoot, config, payload, env = process.env)
   }
 
   const protectedPush = commandPushesProtectedBranch(command, config.protectedBranches);
-  if (protectedPush && env.FEATFLOW_BOOTSTRAP !== "1") {
+  if (protectedPush && !isBootstrapAllowed(env)) {
     return {
       decision: "block",
       message: `featflow blocked direct push to protected branch "${protectedPush}". Use a pull request or featflow finish.`,
@@ -228,7 +231,7 @@ export function evaluatePreToolUse(repoRoot, config, payload, env = process.env)
   }
 
   const needsWriteCheck =
-    env.FEATFLOW_BOOTSTRAP !== "1" &&
+    !isBootstrapAllowed(env) &&
     !isSetupCommand(command) &&
     (filePaths.length > 0 || isMutatingWorkflowCommand(command));
 
@@ -241,12 +244,27 @@ export function evaluatePreToolUse(repoRoot, config, payload, env = process.env)
       };
     }
 
-    const branch = currentBranch(repoRoot);
-    if (new Set(config.protectedBranches).has(branch)) {
-      return {
-        decision: "block",
-        message: `featflow blocked direct edits on protected branch "${branch}". Create a task worktree first: featflow worktree <prefix>/<task>`,
-      };
+    const isDirectBranchEdit =
+      filePaths.length > 0 || isMutatingShellCommand(command) || DIRECT_GIT_MUTATE_RE.test(command);
+    if (isDirectBranchEdit) {
+      const branch = currentBranch(repoRoot);
+      if (new Set(config.protectedBranches).has(branch)) {
+        return {
+          decision: "block",
+          message: `featflow blocked direct edits on protected branch "${branch}". Create a task worktree first: featflow worktree <prefix>/<task>`,
+        };
+      }
+      if (
+        config.mode === "developer-branch" &&
+        config.protectDeveloperBranch !== false &&
+        ready.developerBranch &&
+        branch === ready.developerBranch
+      ) {
+        return {
+          decision: "block",
+          message: `featflow blocked direct edits on developer branch "${branch}". Create a task worktree first: featflow worktree <prefix>/<task>`,
+        };
+      }
     }
   }
 
@@ -403,44 +421,62 @@ export function evaluatePostToolUse(repoRoot, config, payload, env = process.env
   };
 }
 
-export function evaluateStopGate(repoRoot, config, env = process.env) {
+export function evaluateStopGate(repoRoot, config, env = process.env, options = {}) {
   if (env.FEATFLOW_DISABLE_STOP_GATE === "1") {
     return { decision: "allow" };
   }
 
   const files = changedFiles(repoRoot, config);
-  if (files.length === 0) {
-    return { decision: "allow" };
-  }
-
   const recommendations = [];
-  for (const [prefix, command] of Object.entries(config.verifyCommands ?? {})) {
-    const matched = prefix === "*" || files.some((file) => matchesPattern(file, prefix));
-    if (matched) {
-      recommendations.push(`${prefix}: run \`${command}\`.`);
+
+  if (files.length > 0) {
+    for (const [prefix, command] of Object.entries(config.verifyCommands ?? {})) {
+      const matched = prefix === "*" || files.some((file) => matchesPattern(file, prefix));
+      if (matched) {
+        recommendations.push(`${prefix}: run \`${command}\`.`);
+      }
+    }
+
+    if (config.fileSizeBudget && config.fileSizeBudget.enforceInStopGate) {
+      const extSet = new Set(config.fileSizeBudget.extensions.map((ext) => ext.toLowerCase()));
+      if (files.some((file) => extSet.has(path.extname(file).toLowerCase()))) {
+        recommendations.push("File size budget: run `featflow size-check --changed`.");
+      }
+    }
+
+    if (config.regression && config.regression.enforceInStopGate) {
+      recommendations.push("Regression ledger: run `featflow regression impact`.");
+    }
+
+    const hasTrackedActive = listFeatureFiles(repoRoot, config.featuresDir, "active").length > 0;
+    const hasLocalActive = listFeatureFiles(repoRoot, ".featflow/features", "active").length > 0;
+
+    if (files.some((file) => file.startsWith(`${config.featuresDir}/`))) {
+      recommendations.push("Feature records changed: ensure `Verification` and `Handoff` sections reflect actual results.");
+    } else if (config.featureStorage === "notes" && hasLocalActive) {
+      recommendations.push(
+        `Active local feature record present: ensure \`Verification\` and \`Handoff\` are updated before \`featflow finish\` archives it to \`${resolveNotesRef(config)}\`.`,
+      );
+    }
+
+    const threshold = config.requireFeatureRecordThreshold ?? 0;
+    if (threshold > 0 && !hasTrackedActive && !hasLocalActive) {
+      const productTouched = files.filter((file) => isProductPath(file, config.productPaths));
+      if (productTouched.length >= threshold) {
+        recommendations.push(
+          `Substantial product change (${productTouched.length} product file(s) without an active feature record): create one with \`featflow new <slug>\` or document the lightweight exception in your handoff.`,
+        );
+      }
     }
   }
 
-  if (config.fileSizeBudget && config.fileSizeBudget.enforceInStopGate) {
-    const extSet = new Set(config.fileSizeBudget.extensions.map((ext) => ext.toLowerCase()));
-    if (files.some((file) => extSet.has(path.extname(file).toLowerCase()))) {
-      recommendations.push("File size budget: run `featflow size-check --changed`.");
-    }
-  }
-
-  if (config.regression && config.regression.enforceInStopGate) {
-    recommendations.push("Regression ledger: run `featflow regression impact`.");
-  }
-
-  if (files.some((file) => file.startsWith(`${config.featuresDir}/`))) {
-    recommendations.push("Feature records changed: ensure `Verification` and `Handoff` sections reflect actual results.");
-  } else if (
-    config.featureStorage === "notes" &&
-    listFeatureFiles(repoRoot, ".featflow/features", "active").length > 0
-  ) {
-    recommendations.push(
-      `Active local feature record present: ensure \`Verification\` and \`Handoff\` are updated before \`featflow finish\` archives it to \`${resolveNotesRef(config)}\`.`,
-    );
+  const prCi = inspectOpenPrCiForStopGate(repoRoot, config, {
+    env,
+    cachePath: stateFilePath(repoRoot, "stop-pr-ci.json", env),
+    runner: options.ghRunner,
+  });
+  if (prCi.recommendation) {
+    recommendations.push(prCi.recommendation);
   }
 
   if (recommendations.length === 0) {
@@ -448,7 +484,7 @@ export function evaluateStopGate(repoRoot, config, env = process.env) {
   }
 
   const sig = createHash("sha256")
-    .update(JSON.stringify({ changedFiles: files, recommendations }))
+    .update(JSON.stringify({ changedFiles: files, recommendations, prStatus: prCi.status ?? "", prNumber: prCi.prNumber ?? 0 }))
     .digest("hex");
   const sigPath = stateFilePath(repoRoot, "stop-gate.sig", env);
   if (existsSync(sigPath) && readFileSync(sigPath, "utf8").trim() === sig) {

@@ -7,6 +7,7 @@ export function runGh(args, cwd = process.cwd(), extra = {}) {
     cwd,
     encoding: "utf8",
     maxBuffer: extra.maxBuffer ?? 32 * 1024 * 1024,
+    timeout: extra.timeout,
     stdio: ["ignore", "pipe", "pipe"],
     env: extra.env ? { ...process.env, ...extra.env } : process.env,
   });

@@ -62,6 +62,10 @@ export const DEFAULT_NOTES_CONFIG = {
   recallLimit: 3,
 };
 
+export const DEFAULT_STOP_GATE_CONFIG = {
+  checkOpenPrCi: true,
+};
+
 export const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function presetConfig(mode = "trunk") {
@@ -74,6 +78,10 @@ export function presetConfig(mode = "trunk") {
       integrationBranch: "dev",
       releaseBranch: "main",
       protectedBranches: ["main", "dev"],
+      protectDeveloperBranch: true,
+      verifyOnFinish: false,
+      requireFeatureRecordThreshold: 0,
+      stopGate: { ...DEFAULT_STOP_GATE_CONFIG },
       finishTarget: "developer-branch",
       developerBranchConfigKey: "featflow.developerBranch",
       worktreeParent: null,
@@ -103,6 +111,10 @@ export function presetConfig(mode = "trunk") {
       integrationBranch: "main",
       releaseBranch: "main",
       protectedBranches: ["main"],
+      protectDeveloperBranch: false,
+      verifyOnFinish: false,
+      requireFeatureRecordThreshold: 0,
+      stopGate: { ...DEFAULT_STOP_GATE_CONFIG },
       finishTarget: "merge",
       developerBranchConfigKey: "featflow.developerBranch",
       worktreeParent: null,
@@ -301,6 +313,21 @@ export function resolveNotesConfig(config) {
   return { ...DEFAULT_NOTES_CONFIG };
 }
 
+export function normalizeStopGateConfig(rawStopGate) {
+  if (rawStopGate === false) {
+    return { checkOpenPrCi: false };
+  }
+  if (rawStopGate === true) {
+    return { ...DEFAULT_STOP_GATE_CONFIG };
+  }
+  if (!isPlainObject(rawStopGate)) {
+    return null;
+  }
+  return {
+    checkOpenPrCi: rawStopGate.checkOpenPrCi !== false,
+  };
+}
+
 export function resolveWorktreeParent(repoRoot, config) {
   const mainRoot = findMainRepoRoot(repoRoot) ?? repoRoot;
   if (config.worktreeParent) {
@@ -356,6 +383,16 @@ export function loadConfig(startCwd = process.cwd()) {
     ...raw,
     featureStorage,
     notes: normalizeNotesConfig(raw.notes) ?? (featureStorage === "notes" ? { ...DEFAULT_NOTES_CONFIG } : null),
+    protectDeveloperBranch:
+      typeof raw.protectDeveloperBranch === "boolean" ? raw.protectDeveloperBranch : base.protectDeveloperBranch,
+    verifyOnFinish: typeof raw.verifyOnFinish === "boolean" ? raw.verifyOnFinish : base.verifyOnFinish,
+    requireFeatureRecordThreshold:
+      typeof raw.requireFeatureRecordThreshold === "number" &&
+      Number.isFinite(raw.requireFeatureRecordThreshold) &&
+      raw.requireFeatureRecordThreshold > 0
+        ? Math.floor(raw.requireFeatureRecordThreshold)
+        : 0,
+    stopGate: normalizeStopGateConfig(raw.stopGate) ?? { ...DEFAULT_STOP_GATE_CONFIG },
     dangerousCommands,
     issues: normalizeIssuesConfig(raw.issues),
     fileSizeBudget: normalizeFileSizeBudget(raw.fileSizeBudget),

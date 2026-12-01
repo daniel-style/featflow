@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 import { loadConfig, resolveSyncIntegrationConfig, resolveWorktreeParent } from "../config.mjs";
@@ -19,8 +20,10 @@ import {
 import { isNotesStorageEnabled, syncNotesWithRemote } from "../notes.mjs";
 import { archiveFeatureFileToNotes } from "../notes-migrate.mjs";
 import { setupInstructions } from "../policy.mjs";
+import { evaluateFileSizeBudget } from "../size-check.mjs";
 import { cleanupMergedTaskBranches } from "./cleanup.mjs";
 import { syncDeveloperBranchWithIntegration } from "./sync-dev.mjs";
+import { planVerifyCommands } from "./verify.mjs";
 
 const usage = `
 Usage:
@@ -42,6 +45,8 @@ Options:
   --pr                   Push task branch for a pull request instead of merging locally.
   --no-push              Skip fetching from and pushing to the remote.
   --no-sync-dev          Skip syncing the integration branch into your developer branch.
+  --verify               Run matching verifyCommands (and size-check) in the task worktree before merging.
+  --skip-verify          Skip pre-merge verification even if verifyOnFinish is enabled in .featflow.json.
   --dry-run              Print mutating commands without running them.
   --keep-worktree        Do not remove the task worktree.
   --keep-branch          Do not delete the local task branch.
@@ -58,7 +63,9 @@ function parseArgs(argv) {
     noSyncDev: false,
     pr: false,
     remote: "",
+    skipVerify: false,
     taskBranch: "",
+    verify: false,
     worktree: "",
   };
   const positional = [];
@@ -83,6 +90,14 @@ function parseArgs(argv) {
     }
     if (arg === "--pr") {
       options.pr = true;
+      continue;
+    }
+    if (arg === "--verify") {
+      options.verify = true;
+      continue;
+    }
+    if (arg === "--skip-verify") {
+      options.skipVerify = true;
       continue;
     }
     if (arg === "--keep-worktree") {
@@ -159,6 +174,45 @@ export async function runFinish(argv) {
     ensureCleanWorktree(taskWorktree.path, "task");
   }
 
+  const shouldVerify = !options.skipVerify && (options.verify || config.verifyOnFinish === true);
+  if (shouldVerify) {
+    const verifyCwd = taskWorktree?.path ?? repoRoot;
+    const verifyBase =
+      config.mode === "developer-branch"
+        ? options.developer || gitConfigGet(config.developerBranchConfigKey, repoRoot) || config.baseBranch
+        : config.baseBranch;
+    if (config.fileSizeBudget && !options.dryRun) {
+      const sizeRes = evaluateFileSizeBudget(verifyCwd, config, {
+        changed: true,
+        base: verifyBase,
+        head: options.taskBranch,
+      });
+      if (!sizeRes.ok) {
+        fail(
+          [
+            "Pre-finish file size budget check failed:",
+            ...sizeRes.failures.map((f) => `  - ${f.path}: ${f.lines} lines exceeds ${f.label}`),
+          ].join("\n"),
+        );
+      }
+    }
+    const { planned } = planVerifyCommands(verifyCwd, config, {
+      base: verifyBase,
+      head: options.taskBranch,
+    });
+    for (const entry of planned) {
+      if (options.dryRun) {
+        console.log(`[dry-run] Would verify (${entry.source}): ${entry.command}`);
+        continue;
+      }
+      console.log(`Verifying (${entry.source}): ${entry.command}`);
+      const res = spawnSync(entry.command, { cwd: verifyCwd, shell: true, stdio: "inherit" });
+      if (res.error || res.status !== 0) {
+        fail(`Pre-finish verification failed (${entry.source}): ${entry.command}`);
+      }
+    }
+  }
+
   const hasRemote = !options.noPush && remoteExists(remote, repoRoot);
   const isPrMode = options.pr || (config.mode === "trunk" && config.finishTarget === "pr");
   const shouldArchiveNotes = isNotesStorageEnabled(config) && config.notes?.autoArchiveOnFinish !== false;
@@ -225,7 +279,7 @@ export async function runFinish(argv) {
     ensureCleanWorktree(targetWorktree.path, "target");
   }
 
-  const internalEnv = config.mode === "trunk" ? { FEATFLOW_INTERNAL_FINISH: "1" } : undefined;
+  const internalEnv = { FEATFLOW_INTERNAL_FINISH: "1" };
 
   if (hasRemote) {
     runWrite("git", ["fetch", remote, targetBranch], targetWorktree.path, { dryRun: options.dryRun });
