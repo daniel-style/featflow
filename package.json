@@ -1,6 +1,6 @@
 {
   "name": "@danielstyle/featflow",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "AI-native feature workflow: Skill + CLI + Git/Agent Hooks for discovery-first planning, Git worktree isolation, GitHub Issues closed loop, and safe branch lifecycles.",
   "type": "module",
   "license": "MIT",
