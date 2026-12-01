@@ -16,3 +16,4 @@ export * from "./notes.mjs";
 export * from "./notes-query.mjs";
 export * from "./notes-recall.mjs";
 export * from "./notes-migrate.mjs";
+export * from "./pr-watch.mjs";

@@ -160,6 +160,7 @@ main (发布分支，受保护)
 | `featflow verify [options]` | 按改动文件匹配执行 `.featflow.json` 中的 `verifyCommands`（支持 `--all`、`--with-size`、`--with-regression`、`--dry-run`、`--json`）。 |
 | `featflow codegraph [bootstrap\|status]` | 一键初始化或同步本地 `.codegraph/codegraph.db` 索引（CI 环境或未装 CLI 时静默跳过）。 |
 | `featflow cleanup` | 清理已合入目标分支且工作区干净的本地任务分支与 worktree（也挂在 `post-merge` 钩子自动执行）。 |
+| `featflow pr-watch [pr]` | 监控 GitHub PR 的 Actions CI 检查直到结束（依赖 `gh`），一旦有失败 job 自动拉取失败步骤日志（`--log-failed`、支持 `--fail-fast`、`--no-watch`、`--json`），便于 AI 快速定位并修复。 |
 | `featflow pr-cleanup <pr>` | GitHub PR 合并后（依赖 `gh` CLI）同步目标基线分支、删除干净 worktree 与本地/远端分支并 prune。 |
 | `featflow plan-check [path]` | 校验当前 active feature 记录的 `Plan Details` 章节完整度、占位符清理与审批状态。 |
 | `featflow policy <pre-commit\|pre-push>` | Git hooks 护栏：拦截保护分支直提交/直推送，以及 `enforceInPreCommit: true` 时拦截超出 `fileSizeBudget` 的暂存文件（一次性放行可用 `FEATFLOW_BOOTSTRAP=1` / `FEATFLOW_SKIP_SIZE_CHECK=1`）。 |

@@ -306,6 +306,16 @@ export function evaluateUserPrompt(config, payload, options = {}) {
     );
   }
 
+  if (
+    /\b(?:pr|pull request|github actions?|ci|checks?)\b|提\s*pr|开\s*pr|合\s*pr|action\s*报错|ci\s*(?:挂|红|失败|报错)/i.test(
+      lower,
+    )
+  ) {
+    reminders.push(
+      "After creating or pushing to a PR, run `featflow pr-watch <pr>` to monitor GitHub Actions until completion and inspect extracted failure logs before handoff.",
+    );
+  }
+
   const sections = [];
   if (reminders.length > 0) {
     const modeNote =

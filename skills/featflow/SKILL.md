@@ -120,7 +120,9 @@ Use a program record (`features/programs/YYYY-MM-DD-short-kebab-program.md` from
 6. Commit all changes (including the `done` record) on the task branch with a focused Conventional Commit message.
 7. Run `featflow finish <branch>` (or pass `--no-push` for local-only, or `--pr` if opening a pull request):
    - In merge workflows (`developer-branch` or `trunk` with `finishTarget: "merge"`), this merges the verified branch into the target base, pushes if configured, and cleans up the clean worktree and local task branch.
-   - In PR workflows (`--pr` or `finishTarget: "pr"`), open the pull request as requested, and after merge run `featflow pr-cleanup <pr-number>` from the main checkout to sync the base branch and clean up the worktree and branch.
+   - In PR workflows (`--pr`, `finishTarget: "pr"`, or whenever opening a team integration PR such as `<developer> -> dev`), open the pull request as requested, then **monitor CI with `featflow pr-watch <pr>`** until checks complete:
+     - If any GitHub Actions check fails, inspect the automatically extracted `--log-failed` output from `featflow pr-watch`, diagnose the root cause, and present a concrete fix plan (or fix in a task worktree, push, and re-run `featflow pr-watch <pr>` directly when the user has already authorized fixing until green).
+     - After the PR merges, run `featflow pr-cleanup <pr-number>` from the main checkout to sync the base branch, copy any Squash/Rebase feature notes, and clean up the worktree and branch.
 
 ## Lightweight Changes (No Feature Record Required)
 

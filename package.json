@@ -50,7 +50,8 @@
     "./notes": "./src/notes.mjs",
     "./notes-query": "./src/notes-query.mjs",
     "./notes-recall": "./src/notes-recall.mjs",
-    "./notes-migrate": "./src/notes-migrate.mjs"
+    "./notes-migrate": "./src/notes-migrate.mjs",
+    "./pr-watch": "./src/pr-watch.mjs"
   },
   "files": [
     "bin/",

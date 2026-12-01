@@ -197,6 +197,7 @@ export async function runFinish(argv) {
     const base = config.mode === "developer-branch" ? config.integrationBranch : config.baseBranch;
     console.log(`Task branch ready for pull request: ${options.taskBranch}`);
     console.log(`Open PR: gh pr create --base ${base} --head ${options.taskBranch}`);
+    console.log("Watch CI checks (with automatic failure logs): featflow pr-watch");
     console.log("After merge, clean up locally with: featflow pr-cleanup <pr-number>");
     return;
   }

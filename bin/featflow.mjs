@@ -17,6 +17,7 @@ import { runNotes } from "../src/commands/notes-cmd.mjs";
 import { runPlanCheck } from "../src/commands/plan-check.mjs";
 import { runPolicy } from "../src/commands/policy-cmd.mjs";
 import { runPrCleanup } from "../src/commands/pr-cleanup.mjs";
+import { runPrWatch } from "../src/commands/pr-watch.mjs";
 import { runRegression } from "../src/commands/regression.mjs";
 import { runSetup } from "../src/commands/setup.mjs";
 import { runSizeCheck } from "../src/commands/size-check.mjs";
@@ -57,6 +58,7 @@ Commands:
   verify        Run verifyCommands matching changed files (--all for full)
   codegraph     Bootstrap or inspect local CodeGraph index (.codegraph/codegraph.db)
   cleanup       Remove clean worktrees and local task branches already merged into base
+  pr-watch      Watch GitHub Actions CI checks on a PR and auto-extract failed step logs
   pr-cleanup    Sync base branch and clean up local worktree/branch after a GitHub PR merge
   plan-check    Validate that the active feature record has complete, approved Plan Details
   policy        Run Git hook guards (pre-commit | pre-push)
@@ -95,6 +97,8 @@ const commands = {
   verify: runVerify,
   codegraph: runCodegraph,
   cleanup: runCleanup,
+  "pr-watch": runPrWatch,
+  "ci-watch": runPrWatch,
   "pr-cleanup": runPrCleanup,
   "plan-check": runPlanCheck,
   policy: runPolicy,
