@@ -21,3 +21,10 @@
 - Query past feature plans, decisions, and handoffs across both `refs/notes/featflow` and legacy `features/done/*.md` via `featflow history <path...>`, `featflow search <query>`, and `featflow show <id|path|sha>`.
 - Move completed records to `done/` (in `files` storage mode) before committing and running `featflow finish <branch>`, or let `featflow finish <branch>` auto-archive local active records into Git Notes (in `notes` storage mode).
 - Tiny one-off edits do not require a feature record, but still follow the Universal Pre-Implementation Gate and dedicated task worktree flow.
+
+### Living Documentation Sync
+
+- Proactively update affected living docs inside the same task branch when changes impact documented behavior, contracts, or workflows:
+  - Architecture boundaries, module layout, core scripts/commands, security invariants, or agent workflows → update `AGENTS.md` / `CLAUDE.md` (and matching `README*` sections).
+  - User-visible features, CLI/API/config contracts, behavior changes, or major fixes → update `README*`, `docs/`, and `[Unreleased]` in `CHANGELOG.md` (when present).
+- Record expected doc updates in `## Documentation Impact` (or write `None - <reason>` for purely internal changes) and run `featflow docs-check` before finishing; the `Stop` hook emits a soft reminder when significant or entry-point changes have unaddressed doc impacts.

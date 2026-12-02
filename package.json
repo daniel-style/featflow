@@ -45,6 +45,7 @@
     "./hooks": "./src/hooks-core.mjs",
     "./issues": "./src/issues.mjs",
     "./size-check": "./src/size-check.mjs",
+    "./doc-sync": "./src/doc-sync.mjs",
     "./regression": "./src/regression.mjs",
     "./skills": "./src/skills-manager.mjs",
     "./notes": "./src/notes.mjs",

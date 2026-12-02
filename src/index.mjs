@@ -10,6 +10,7 @@ export * from "./detect.mjs";
 export * from "./agent-docs.mjs";
 export * from "./issues.mjs";
 export * from "./size-check.mjs";
+export * from "./doc-sync.mjs";
 export * from "./regression.mjs";
 export * from "./skills-manager.mjs";
 export * from "./notes.mjs";

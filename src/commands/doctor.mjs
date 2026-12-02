@@ -7,7 +7,7 @@ import {
   inspectAgentDocBlock,
   renderAgentWorkflowBlock,
 } from "../agent-docs.mjs";
-import { loadConfig } from "../config.mjs";
+import { loadConfig, resolveDocSyncConfig } from "../config.mjs";
 import { commandExists, findGitCommonDir, findRepoRoot, gitConfigGet, localBranchExists } from "../git.mjs";
 import { inspectNotesGitConfig, isNotesStorageEnabled, listNoteEntries } from "../notes.mjs";
 import { validateActiveFeaturePlan } from "../plan.mjs";
@@ -200,6 +200,17 @@ export async function runDoctor(argv) {
       "Regression ledger",
       ledgerExists ? config.regression.ledgerFile : `configured "${config.regression.ledgerFile}" not found`,
     );
+  }
+  const docSync = resolveDocSyncConfig(config);
+  if (docSync.enabled) {
+    const ruleSummary = `${docSync.rules.length} custom rule(s)`;
+    const heuristicSummary = docSync.useDefaultHeuristics
+      ? `, heuristics>=${docSync.substantialFilesThreshold} files`
+      : ", heuristics=off";
+    const stopGateSummary = docSync.enforceInStopGate ? ", stop-gate=soft" : ", stop-gate=off";
+    add("PASS", "Doc sync", `enabled (${ruleSummary}${heuristicSummary}${stopGateSummary})`);
+  } else {
+    add("INFO", "Doc sync", "disabled (docSync=false)");
   }
   if (isNotesStorageEnabled(config) || config.notes) {
     const notesState = inspectNotesGitConfig(repoRoot, config);

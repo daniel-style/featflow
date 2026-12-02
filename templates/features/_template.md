@@ -66,6 +66,7 @@ Replace every placeholder below before editing product code. Never leave empty h
 - [ ] Record explicit user approval (or skip-confirmation instruction).
 - [ ] Create or switch to the typed task branch worktree.
 - [ ] Replace with concrete implementation step(s).
+- [ ] Review living docs (`featflow docs-check`) and update affected `README*`, `AGENTS.md`/`CLAUDE.md`, `docs/`, or `CHANGELOG.md` (or confirm `None - <reason>` in `Documentation Impact`).
 - [ ] Replace with concrete verification step(s).
 - [ ] Update `Verification`, `Changed Files`, and `Handoff`, then move this record to `features/done/`.
 - [ ] Commit all changes on the task branch and run `featflow finish <tracked-branch>`.
@@ -83,6 +84,10 @@ Replace every placeholder below before editing product code. Never leave empty h
 
 - Describe user-visible or operational behavior changes.
 - Write `None - <reason>` if none apply.
+
+## Documentation Impact
+
+- Replace with living docs to update (`README*`, `AGENTS.md`, `CLAUDE.md`, `docs/`, `CHANGELOG.md`), or write `None - <reason>` if purely internal.
 
 ## Test Plan
 

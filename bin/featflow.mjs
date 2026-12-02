@@ -7,6 +7,7 @@ import { packageRoot } from "../src/config.mjs";
 import { runCleanup } from "../src/commands/cleanup.mjs";
 import { runCodegraph } from "../src/commands/codegraph.mjs";
 import { runDoctor } from "../src/commands/doctor.mjs";
+import { runDocsCheck } from "../src/commands/docs-check.mjs";
 import { runFinish } from "../src/commands/finish.mjs";
 import { runHook } from "../src/commands/hook-cmd.mjs";
 import { runHooks } from "../src/commands/hooks-cmd.mjs";
@@ -54,6 +55,7 @@ Commands:
   finish        Merge/push a verified task branch and clean up its worktree
   issue         GitHub Issues closed-loop CLI (create | list | view | claim | review | release | labels:sync)
   size-check    Check files against configured fileSizeBudget (with legacy baseline ratchet)
+  docs-check    Check whether changed files require living documentation updates (--strict / --json)
   regression    Inspect or validate the regression memory ledger (impact | check | validate)
   verify        Run verifyCommands matching changed files (--all for full)
   codegraph     Bootstrap or inspect local CodeGraph index (.codegraph/codegraph.db)
@@ -92,6 +94,8 @@ const commands = {
   issue: runIssue,
   issues: runIssue,
   "size-check": runSizeCheck,
+  "docs-check": runDocsCheck,
+  "docs-impact": runDocsCheck,
   regression: runRegression,
   "regression-impact": (rest) => runRegression(rest, "impact"),
   verify: runVerify,

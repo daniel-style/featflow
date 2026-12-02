@@ -156,6 +156,7 @@ main (发布分支，受保护)
 | `featflow finish <branch>` | 完成并收尾任务分支（`developer-branch` 模式下默认先同步 `origin/dev`，再合并/推送、自动切出待删 worktree、移除干净 worktree 与本地分支）。支持 `--no-push`、`--no-sync-dev`、`--pr`、`--dry-run`、`--keep-worktree`、`--keep-branch`。 |
 | `featflow issue <subcommand>` | 可选的 GitHub Issues 闭环 CLI（`create` / `list` / `view` / `claim` / `review` / `release` / `labels:sync`，仅在调用时依赖 `gh`）。认领前先预检本地 worktree 再改远端状态，支持通过 `.featflow.json` 的 `issues.assetsRepo` 托管截图，并可通过 `featflow init --with-issues` / `featflow sync` 同步可选 `featflow-issues` Skill。 |
 | `featflow size-check [options]` | 可选的多语言文件行数预算守卫（支持历史基线只减不增棘轮、`--changed`、`--update-baseline`、`--json` 及 `post-tool-use` / `pre-commit` 即时拦截），通过 `.featflow.json` 的 `fileSizeBudget` 按需启用。 |
+| `featflow docs-check [options]` | 活文档同步检查 CLI（别名 `docs-impact`，支持 `--strict`、`--json`）：按改动文件检查命中的 `docSync.rules`、内置高信号启发式以及 active feature 记录的 `## Documentation Impact`，并接入 `Stop` Gate 软提醒。 |
 | `featflow regression <impact\|check\|validate>` | 可选的回归守卫账本 CLI（支持 YAML/JSON 账本）：按改动文件检索命中的历史 Bug 不变量、运行守卫命令或校验账本完整性，配套可选 `featflow-regression` Skill。 |
 | `featflow verify [options]` | 按改动文件匹配执行 `.featflow.json` 中的 `verifyCommands`（支持 `--all`、`--with-size`、`--with-regression`、`--dry-run`、`--json`）。 |
 | `featflow codegraph [bootstrap\|status]` | 一键初始化或同步本地 `.codegraph/codegraph.db` 索引（CI 环境或未装 CLI 时静默跳过）。 |
@@ -221,6 +222,20 @@ main (发布分支，受保护)
     "ledgerFile": "context/regression-ledger.yml",
     "enforceInStopGate": false
   },
+  "docSync": {
+    "enabled": true,
+    "enforceInStopGate": true,
+    "substantialFilesThreshold": 4,
+    "docPaths": ["README.md", "README.*.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "docs/**"],
+    "useDefaultHeuristics": true,
+    "rules": [
+      {
+        "match": ["bin/", "src/commands/", "package.json"],
+        "docs": ["README.md", "AGENTS.md"],
+        "reason": "CLI 命令或脚本发生变化"
+      }
+    ]
+  },
   "issues": {
     "provider": "github",
     "repo": null,
@@ -246,6 +261,7 @@ main (发布分支，受保护)
 - **更精准的 `PreToolUse` 校验**：区分只读命令（`rg`、`cat`、`git diff`）与真实写操作，检测占位符前自动剥离 Markdown 代码块与行内代码避免误拦，且校验 `Pre-Implementation Approval` 非 `pending`。
 - **可扩展的 `postWorktreeCreate` 钩子**：需要在建完 worktree 后自动装依赖（如 `pnpm install --frozen-lockfile --offline`）或构建索引（如 `codegraph init`），直接配置到 `.featflow.json` 的 `postWorktreeCreate` 数组即可。
 - **多仓库一键同步防漂移**：在业务仓库升级 `@danielstyle/featflow` 后运行 `featflow sync` 即可同步最新 Skill（含可选 `featflow-issues` / `featflow-regression`）、模板、`.githooks/` 与 `AGENTS.md`/`CLAUDE.md` 托管块，不会覆盖项目自身的 `.featflow.json` 或托管块外自定义文档；把 `featflow sync --check` 放进 CI 可自动防止文档/模板与 CLI 版本脱节。
+- **低噪音活文档同步守卫（`docSync`）**：默认启用高信号启发式（关键入口/清单文件变化或 `>= 4` 个产品文件变动）并支持在 `.featflow.json` 配置专属 `docSync.rules`；与计划模板的 `## Documentation Impact` 及 `Stop` Gate 软提醒联动（纯内部改动写明 `None - <reason>` 即静默放行，不打扰小修小补；不需要时可设 `"docSync": false` 关闭）。
 
 ---
 

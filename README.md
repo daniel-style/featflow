@@ -156,6 +156,7 @@ main (release, protected)
 | `featflow finish <branch>` | Merge/push a verified task branch (auto-syncing `origin/dev` in `developer-branch` mode), safely exit the task worktree, delete the clean worktree & local branch, and prune other merged task branches. Supports `--no-push`, `--no-sync-dev`, `--pr`, `--dry-run`, `--keep-worktree`, `--keep-branch`. |
 | `featflow issue <subcommand>` | Optional GitHub Issues closed-loop CLI (`create`, `list`, `view`, `claim`, `review`, `release`, `labels:sync`) powered by `gh`. Atomically preflights worktree creation before claiming, supports optional screenshot uploads via `issues.assetsRepo`, and syncs optional `featflow-issues` Skill via `featflow init --with-issues` / `featflow sync`. |
 | `featflow size-check [options]` | Optional multi-language file line-count budget checker with legacy baseline ratchet (`--changed`, `--update-baseline`, `--json`), configured via `fileSizeBudget` in `.featflow.json`. |
+| `featflow docs-check [options]` | Check whether changed files trigger `docSync.rules`, built-in living-doc heuristics, or pending entries in `## Documentation Impact` (`--strict`, `--json`, alias `docs-impact`). Also runs as a deduplicated soft reminder in the `Stop` hook. |
 | `featflow regression <impact\|check\|validate>` | Optional Regression Guardian CLI for YAML/JSON regression ledgers (`regression.ledgerFile`): find impacted bug invariants for changed files, run guard commands, or validate ledger integrity. |
 | `featflow verify [options]` | Run configured `verifyCommands` matching changed files (`--all`, `--with-size`, `--with-regression`, `--dry-run`, `--json`). |
 | `featflow codegraph [bootstrap\|status]` | Initialize or sync local `.codegraph/codegraph.db` index (skips cleanly in CI or when `codegraph` CLI is absent). |
@@ -221,6 +222,20 @@ main (release, protected)
     "ledgerFile": "context/regression-ledger.yml",
     "enforceInStopGate": false
   },
+  "docSync": {
+    "enabled": true,
+    "enforceInStopGate": true,
+    "substantialFilesThreshold": 4,
+    "docPaths": ["README.md", "README.*.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "docs/**"],
+    "useDefaultHeuristics": true,
+    "rules": [
+      {
+        "match": ["bin/", "src/commands/", "package.json"],
+        "docs": ["README.md", "AGENTS.md"],
+        "reason": "CLI commands or scripts changed"
+      }
+    ]
+  },
   "issues": {
     "provider": "github",
     "repo": null,
@@ -244,6 +259,7 @@ main (release, protected)
 - **Smart `PreToolUse` plan gating**: Unlike naive keyword regexes, `featflow hook` distinguishes read-only shell commands (`rg`, `cat`, `git diff`) from mutating writes, strips Markdown code spans/fences before checking template placeholders, and checks that `Pre-Implementation Approval` is no longer `pending`.
 - **Optional post-worktree hooks**: Need automatic dependency install (`pnpm install --frozen-lockfile --offline`) or local index bootstrap (`codegraph init`) when creating a worktree? Add them to `postWorktreeCreate` in `.featflow.json`.
 - **Multi-repository sync without drift**: Upgrade `@danielstyle/featflow` in any project and run `featflow sync` to refresh the managed Skills, templates, `.githooks/`, and `AGENTS.md`/`CLAUDE.md` blocks while keeping `.featflow.json`, active/done records, and custom doc content untouched. Add `featflow sync --check` to CI so repositories stay aligned with their pinned `featflow` version.
+- **Low-noise living documentation sync**: `docSync` runs by default with high-signal heuristics (key manifests/entrypoints or `>= 4` changed product files) plus optional custom `docSync.rules` in `.featflow.json`. It pairs `## Documentation Impact` in feature plans with a deduplicated `Stop` Gate soft reminder (respecting explicit `None - <reason>` acknowledgments so small or internal changes stay frictionless; set `"docSync": false` to disable).
 
 ---
 

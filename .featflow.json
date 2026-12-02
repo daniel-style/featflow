@@ -19,5 +19,17 @@
     "baselineFile": null,
     "enforceInPostToolUse": true,
     "enforceInStopGate": true
+  },
+  "docSync": {
+    "enabled": true,
+    "enforceInStopGate": true,
+    "substantialFilesThreshold": 4,
+    "rules": [
+      {
+        "match": ["bin/", "src/commands/", "src/config.mjs", "package.json"],
+        "docs": ["README.md", "README.zh-CN.md"],
+        "reason": "CLI commands, options, or .featflow.json schema changed"
+      }
+    ]
   }
 }

@@ -66,6 +66,15 @@ export const DEFAULT_STOP_GATE_CONFIG = {
   checkOpenPrCi: true,
 };
 
+export const DEFAULT_DOC_SYNC_CONFIG = {
+  enabled: true,
+  enforceInStopGate: true,
+  substantialFilesThreshold: 4,
+  docPaths: ["README.md", "README.*.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "docs/**"],
+  useDefaultHeuristics: true,
+  rules: [],
+};
+
 export const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function presetConfig(mode = "trunk") {
@@ -328,6 +337,78 @@ export function normalizeStopGateConfig(rawStopGate) {
   };
 }
 
+function normalizeStringList(rawValue) {
+  const list = Array.isArray(rawValue) ? rawValue : typeof rawValue === "string" ? [rawValue] : [];
+  return list
+    .filter((item) => typeof item === "string" && item.trim().length > 0)
+    .map((item) => item.trim());
+}
+
+export function normalizeDocSyncConfig(rawDocSync) {
+  if (rawDocSync === false) {
+    return {
+      ...DEFAULT_DOC_SYNC_CONFIG,
+      enabled: false,
+      enforceInStopGate: false,
+      docPaths: [...DEFAULT_DOC_SYNC_CONFIG.docPaths],
+      rules: [],
+    };
+  }
+  if (rawDocSync === true) {
+    return {
+      ...DEFAULT_DOC_SYNC_CONFIG,
+      docPaths: [...DEFAULT_DOC_SYNC_CONFIG.docPaths],
+      rules: [],
+    };
+  }
+  if (!isPlainObject(rawDocSync)) {
+    return null;
+  }
+
+  const enabled = rawDocSync.enabled !== false;
+  const enforceInStopGate = enabled && rawDocSync.enforceInStopGate !== false;
+  const substantialFilesThreshold =
+    typeof rawDocSync.substantialFilesThreshold === "number" &&
+    Number.isFinite(rawDocSync.substantialFilesThreshold) &&
+    rawDocSync.substantialFilesThreshold >= 0
+      ? Math.floor(rawDocSync.substantialFilesThreshold)
+      : DEFAULT_DOC_SYNC_CONFIG.substantialFilesThreshold;
+  const customDocPaths = normalizeStringList(rawDocSync.docPaths);
+  const docPaths = customDocPaths.length > 0 ? customDocPaths : [...DEFAULT_DOC_SYNC_CONFIG.docPaths];
+  const useDefaultHeuristics = rawDocSync.useDefaultHeuristics !== false;
+  const rules = Array.isArray(rawDocSync.rules)
+    ? rawDocSync.rules
+        .filter((rule) => isPlainObject(rule))
+        .map((rule) => {
+          const match = normalizeStringList(rule.match);
+          const docs = normalizeStringList(rule.docs);
+          const reason = typeof rule.reason === "string" && rule.reason.trim() ? rule.reason.trim() : "";
+          return { match, docs, reason };
+        })
+        .filter((rule) => rule.match.length > 0 && rule.docs.length > 0)
+    : [];
+
+  return {
+    enabled,
+    enforceInStopGate,
+    substantialFilesThreshold,
+    docPaths,
+    useDefaultHeuristics,
+    rules,
+  };
+}
+
+export function resolveDocSyncConfig(config) {
+  if (config && (isPlainObject(config.docSync) || typeof config.docSync === "boolean")) {
+    return normalizeDocSyncConfig(config.docSync);
+  }
+  return {
+    ...DEFAULT_DOC_SYNC_CONFIG,
+    docPaths: [...DEFAULT_DOC_SYNC_CONFIG.docPaths],
+    rules: [],
+  };
+}
+
 export function resolveWorktreeParent(repoRoot, config) {
   const mainRoot = findMainRepoRoot(repoRoot) ?? repoRoot;
   if (config.worktreeParent) {
@@ -393,6 +474,12 @@ export function loadConfig(startCwd = process.cwd()) {
         ? Math.floor(raw.requireFeatureRecordThreshold)
         : 0,
     stopGate: normalizeStopGateConfig(raw.stopGate) ?? { ...DEFAULT_STOP_GATE_CONFIG },
+    docSync:
+      normalizeDocSyncConfig(raw.docSync) ?? {
+        ...DEFAULT_DOC_SYNC_CONFIG,
+        docPaths: [...DEFAULT_DOC_SYNC_CONFIG.docPaths],
+        rules: [],
+      },
     dangerousCommands,
     issues: normalizeIssuesConfig(raw.issues),
     fileSizeBudget: normalizeFileSizeBudget(raw.fileSizeBudget),

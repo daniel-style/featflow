@@ -33,6 +33,10 @@ Use this skill from the active repository checkout or task worktree root. It kee
 8. **Zero secrets in records.** Never write API keys, credentials, private tokens, local-only `.env` values, or sensitive user data into `features/`.
 9. **Absolute timestamps.** Use local 24-hour `YYYY-MM-DD-HHMM-short-kebab-title` for feature IDs and ISO 8601 timestamps with timezone offset (e.g., `2026-06-15T14:30:00Z` or local offset) in frontmatter.
 10. **Standard statuses.** Use `planned`, `in_progress`, `review`, `blocked`, `paused`, `done`, `cancelled`.
+11. **Living documentation stays in sync.** Proactively update repository docs inside the same task branch whenever changes affect documented behavior or conventions:
+    - Architecture boundaries, directory structure, core commands/scripts, security invariants, or developer/agent workflows → `AGENTS.md` / `CLAUDE.md` (and matching `README*` sections).
+    - User-visible capabilities, CLI/API/config contracts, behavior changes, or major fixes → `README*`, `docs/`, and `[Unreleased]` in `CHANGELOG.md` (when present).
+    - Purely internal refactors, narrow fixes, or test-only additions that leave external contracts and workflows unchanged → avoid doc noise and write `None - <reason>` in `## Documentation Impact` (or `Handoff`).
 
 ## Branch Modes
 
@@ -76,7 +80,7 @@ Use a program record (`features/programs/YYYY-MM-DD-short-kebab-program.md` from
 
 1. **Check Git state**: inspect `git status --short` and current branch. Never discard or relocate unrelated uncommitted changes without asking.
 2. **Read-only discovery**: inspect the relevant files, architecture boundaries, contracts, and closest existing tests. When prior design context or past feature decisions may be relevant (especially in repos using `"featureStorage": "notes"`), consult historical records via `featflow history <path...>` (matches both commit notes and `# Changed Files`), `featflow search <query>`, or `featflow show <id|path|sha>` (works seamlessly across both `refs/notes/featflow` and legacy `features/done/*.md`).
-3. **Present plan & wait for approval**: share the concrete plan in conversation — intended change, affected files/surfaces, technical approach, verification plan, risks, and open questions. Stop and wait unless the user already gave explicit approval or opted out.
+3. **Present plan & wait for approval**: share the concrete plan in conversation — intended change, affected files/surfaces, expected documentation impact (`README*`, `AGENTS.md`/`CLAUDE.md`, `docs/`, `CHANGELOG.md`, or why none apply), technical approach, verification plan, risks, and open questions. Stop and wait unless the user already gave explicit approval or opted out.
 4. **Verify workflow setup**:
    - In `developer-branch` mode, verify the configured developer branch (`featflow status`). If unset, stop and ask the user to run `featflow setup <your-branch>`.
 5. **Choose feature ID & branch**:
@@ -111,14 +115,15 @@ Use a program record (`features/programs/YYYY-MM-DD-short-kebab-program.md` from
 ## Complete A Feature
 
 1. Run required verification checks in the task worktree.
-2. Update `Verification` (commands run, skipped checks with reasons), `Changed Files`, and `Handoff` (residual risks and follow-ups).
-3. Set `status: done`, refresh `updated`, and:
+2. Review living documentation alignment against final `Changed Files` (run `featflow docs-check` when available): update affected `README*`, `AGENTS.md`/`CLAUDE.md`, `docs/`, or `CHANGELOG.md` in the same task branch, or explicitly record `None - <reason>` in `## Documentation Impact` / `Handoff` if no doc updates apply.
+3. Update `Verification` (commands run, skipped checks with reasons), `Changed Files`, and `Handoff` (residual risks and follow-ups).
+4. Set `status: done`, refresh `updated`, and:
    - In default `files` storage mode: move the record from `features/active/` to `features/done/` and commit it with your changes.
    - In `notes` storage mode (`"featureStorage": "notes"`): keep the updated active record in `.featflow/features/active/` (zero working-tree diff) and commit only your code/test changes — `featflow finish <branch>` will automatically mark it `done`, archive it into `refs/notes/featflow` attached to the task tip commit, and push the notes ref.
-4. If linked to a program, update the program's phase index row to `done` and refresh `Resume Notes` (old `features/done/...` links resolve automatically via `featflow show`).
-5. If the repository tracks `features/current-feature.md`, clear `active_feature:`, set `status: none`, and update `last_completed`.
-6. Commit all changes (including the `done` record) on the task branch with a focused Conventional Commit message.
-7. Run `featflow finish <branch>` (add `--verify` to run matching `verifyCommands` + size-check before merge, `--no-push` for local-only, or `--pr` if opening a pull request):
+5. If linked to a program, update the program's phase index row to `done` and refresh `Resume Notes` (old `features/done/...` links resolve automatically via `featflow show`).
+6. If the repository tracks `features/current-feature.md`, clear `active_feature:`, set `status: none`, and update `last_completed`.
+7. Commit all changes (including the `done` record) on the task branch with a focused Conventional Commit message.
+8. Run `featflow finish <branch>` (add `--verify` to run matching `verifyCommands` + size-check before merge, `--no-push` for local-only, or `--pr` if opening a pull request):
    - In merge workflows (`developer-branch` or `trunk` with `finishTarget: "merge"`), this merges the verified branch into the target base, pushes if configured, and cleans up the clean worktree and local task branch.
    - In PR workflows (`--pr`, `finishTarget: "pr"`, or whenever opening a team integration PR such as `<developer> -> dev`), open the pull request as requested, then **monitor CI with `featflow pr-watch <pr>`** until checks complete:
      - If any GitHub Actions check fails, inspect the automatically extracted `--log-failed` output from `featflow pr-watch`, diagnose the root cause, and present a concrete fix plan (or fix in a task worktree, push, and re-run `featflow pr-watch <pr>` directly when the user has already authorized fixing until green).

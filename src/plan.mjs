@@ -102,6 +102,135 @@ export function resolveActiveFeaturePath(repoRoot, featuresDir = "features") {
   return null;
 }
 
+export const OPTIONAL_NON_EMPTY_HEADINGS = ["## Documentation Impact"];
+
+const NONE_DOC_IMPACT_RE =
+  /^(?:none|n\/a|no\s+(?:doc|docs|documentation)\s+(?:changes?|updates?|impact)|无需(?:更新|修改|改动)(?:文档)?|无文档(?:变更|影响|更新))(?:\b|[\s—–:-]|$)/i;
+
+const DOC_REF_TOKEN_RE =
+  /(?:^|[\s(,;:])((?:\.\/)?(?:(?:README(?:\.[A-Za-z0-9_-]+)?|AGENTS|CLAUDE|CHANGELOG)\.md|[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.mdx?|docs\/(?:[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)?))(?=$|[\s),;:。，])/g;
+
+function normalizeDocRef(rawRef) {
+  const cleaned = String(rawRef ?? "")
+    .trim()
+    .replaceAll("\\", "/")
+    .replace(/^\.\//, "")
+    .replace(/[.,;:]+$/, "");
+  if (!cleaned || cleaned.includes("*") || cleaned.startsWith("path/to/")) {
+    return "";
+  }
+  return cleaned;
+}
+
+export function parseDocumentationImpactSection(sectionText) {
+  const raw = String(sectionText ?? "").trim();
+  if (!raw) {
+    return {
+      present: false,
+      raw: "",
+      acknowledgedNone: false,
+      reason: "",
+      referencedDocs: [],
+    };
+  }
+
+  const withoutFences = raw.replace(/```[\s\S]*?```/g, "").replace(/~~~[\s\S]*?~~~/g, "");
+  const referenced = [];
+  let noneReason = "";
+
+  for (const rawLine of withoutFences.split(/\r?\n/)) {
+    const cleaned = rawLine
+      .trim()
+      .replace(/^[-*+]\s+/, "")
+      .replace(/^\[[ xX]\]\s+/, "")
+      .trim();
+    if (!cleaned) {
+      continue;
+    }
+    if (NONE_DOC_IMPACT_RE.test(cleaned)) {
+      if (!noneReason) {
+        noneReason = cleaned;
+      }
+      continue;
+    }
+
+    // Extract backtick-wrapped doc paths first
+    for (const match of cleaned.matchAll(/`([^`\n]+)`/g)) {
+      const candidate = normalizeDocRef(match[1]);
+      if (
+        candidate &&
+        (/\.(?:md|mdx)$/i.test(candidate) || candidate === "docs" || candidate.startsWith("docs/"))
+      ) {
+        referenced.push(candidate === "docs" ? "docs/" : candidate);
+      }
+    }
+
+    // Also extract bare doc path tokens outside backticks
+    const withoutBackticks = cleaned.replace(/`[^`\n]+`/g, " ");
+    for (const match of withoutBackticks.matchAll(DOC_REF_TOKEN_RE)) {
+      const candidate = normalizeDocRef(match[1]);
+      if (candidate) {
+        referenced.push(candidate);
+      }
+    }
+  }
+
+  const referencedDocs = [...new Set(referenced)];
+  const acknowledgedNone = Boolean(noneReason) && referencedDocs.length === 0;
+  return {
+    present: true,
+    raw,
+    acknowledgedNone,
+    reason: acknowledgedNone ? noneReason : "",
+    referencedDocs,
+  };
+}
+
+export function readActiveDocumentationImpact(repoRoot, options = {}) {
+  const featuresDir = options.featuresDir ?? "features";
+  const targetRelPath = options.filePath ?? resolveActiveFeaturePath(repoRoot, featuresDir);
+  if (!targetRelPath) {
+    return {
+      activeFeature: null,
+      present: false,
+      raw: "",
+      acknowledgedNone: false,
+      reason: "",
+      referencedDocs: [],
+    };
+  }
+
+  const absPath = path.resolve(repoRoot, targetRelPath);
+  if (!existsSync(absPath)) {
+    return {
+      activeFeature: targetRelPath,
+      present: false,
+      raw: "",
+      acknowledgedNone: false,
+      reason: "",
+      referencedDocs: [],
+    };
+  }
+
+  const markdown = readFileSync(absPath, "utf8");
+  if (!/^## Documentation Impact\s*$/m.test(markdown)) {
+    return {
+      activeFeature: targetRelPath,
+      present: false,
+      raw: "",
+      acknowledgedNone: false,
+      reason: "",
+      referencedDocs: [],
+    };
+  }
+
+  const section = extractSection(markdown, "## Documentation Impact");
+  return {
+    activeFeature: targetRelPath,
+    ...parseDocumentationImpactSection(section),
+  };
+}
+
 export function validateFeaturePlanContent(markdown, options = {}) {
   const requireApproved = options.requireApproved ?? true;
   const frontmatter = extractFrontmatter(markdown);
@@ -140,6 +269,15 @@ export function validateFeaturePlanContent(markdown, options = {}) {
     const body = extractSection(markdown, heading);
     if (!body) {
       emptySections.push(heading);
+    }
+  }
+  for (const heading of OPTIONAL_NON_EMPTY_HEADINGS) {
+    const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`^${escaped}\\s*$`, "m").test(markdown)) {
+      const body = extractSection(markdown, heading);
+      if (!body) {
+        emptySections.push(heading);
+      }
     }
   }
 

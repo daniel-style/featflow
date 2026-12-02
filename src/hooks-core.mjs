@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { changedFiles, matchesPattern } from "./changed-files.mjs";
+import { resolveDocSyncConfig } from "./config.mjs";
+import { evaluateDocSync, formatDocSyncStopRecommendation } from "./doc-sync.mjs";
 import { currentBranch } from "./git.mjs";
 import { refExists, resolveNotesRef } from "./notes.mjs";
 import { recallFeaturesForPrompt } from "./notes-recall.mjs";
@@ -466,6 +468,15 @@ export function evaluateStopGate(repoRoot, config, env = process.env, options = 
         recommendations.push(
           `Substantial product change (${productTouched.length} product file(s) without an active feature record): create one with \`featflow new <slug>\` or document the lightweight exception in your handoff.`,
         );
+      }
+    }
+
+    const docSync = resolveDocSyncConfig(config);
+    if (docSync.enabled && docSync.enforceInStopGate && env.FEATFLOW_SKIP_DOC_SYNC !== "1") {
+      const docResult = evaluateDocSync(repoRoot, config, { files });
+      const docRecommendation = formatDocSyncStopRecommendation(docResult);
+      if (docRecommendation) {
+        recommendations.push(docRecommendation);
       }
     }
   }
