@@ -57,7 +57,7 @@ function fillApprovedPlan(filePath, { intent = "Add notes feature.", decision = 
     .replace(/- \[ \] Replace with concrete implementation step\(s\)\./, "- [x] Implement feature.")
     .replace(/- \[ \] Replace with concrete verification step\(s\)\./, "- [x] Run unit tests.")
     .replace(/- Replace with inspected files, packages, APIs, components, or docs expected to change\./, `- \`${changedFile}\``)
-    .replace(/- Replace with living docs to update[\s\S]*?(?=\n\n## Test Plan)/, "- None - isolated internal test change.")
+    .replace(/- Replace with living docs to update[^\r\n]*/, "- None - isolated internal test change.")
     .replace(/- Replace with implementation risks, potential regressions, migration hazards, or ambiguities\./, "- None - isolated change.")
     .replace(/- Replace with unresolved questions, or write `None`\./, "- None.")
     .replace(/- Decision: Explain key tradeoffs, contracts, or architecture choices\./, `- ${decision}`)
