@@ -39,11 +39,14 @@ Usage:
 
 Commands:
   new           Create a feature or program record from repo or built-in template (--local for zero-footprint)
-  notes         Git Notes feature records & dual-source queries (list | show | search | history | archive | sync | migrate)
+  notes         Git Notes records & semantic web (list | show | search | history | annotate | check | trace | archive | sync | migrate)
   list          Alias for "featflow notes list"
   show          Alias for "featflow notes show"
   search        Alias for "featflow notes search"
   history       Alias for "featflow notes history"
+  annotate      Alias for "featflow notes annotate"
+  commit-check  Alias for "featflow notes check"
+  trace         Alias for "featflow notes trace"
   skills        Install/sync/inspect global Agent Skills across Antigravity, Claude Code, Codex, and Cursor
   hooks         Install/uninstall/inspect Git hooks (--local into .git/hooks/ or --repo into .githooks/)
   init          Auto-detect repo config, inject AGENTS.md block, and scaffold featflow (--minimal for lightweight)
@@ -81,6 +84,9 @@ const commands = {
   show: (rest) => runNotes(rest, "show"),
   search: (rest) => runNotes(rest, "search"),
   history: (rest) => runNotes(rest, "history"),
+  annotate: (rest) => runNotes(rest, "annotate"),
+  "commit-check": (rest) => runNotes(rest, "check"),
+  trace: (rest) => runNotes(rest, "trace"),
   skills: runSkills,
   hooks: runHooks,
   init: runInit,

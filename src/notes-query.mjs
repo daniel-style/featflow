@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { changedFiles, matchesPattern, normalizeRelPath } from "./changed-files.mjs";
+import { parseCommitNoteMetadata } from "./commit-notes.mjs";
 import {
   listNoteEntries,
   parseFramedRecords,
@@ -73,6 +74,41 @@ export function buildRecordView(raw, meta = {}) {
   const content = String(raw ?? "");
   const fm = extractFrontmatter(content);
   const id = meta.id || fm.id || (meta.path ? path.basename(meta.path, ".md") : "unknown");
+  const kind = meta.kind || fm.kind || (id.startsWith("commit:") ? "commit" : "feature");
+
+  if (kind === "commit") {
+    const parsed = parseCommitNoteMetadata(content);
+    const prefix = parsed.type ? `${parsed.type}${parsed.scope ? `(${parsed.scope})` : ""}: ` : "";
+    const title = fm.title || `${prefix}${parsed.why || id}`.slice(0, 140);
+    return {
+      id,
+      kind: "commit",
+      title,
+      status: "done",
+      bucket: "done",
+      branch: fm.branch || "",
+      owner: fm.owner || "",
+      created: parsed.created || "",
+      updated: parsed.created || "",
+      surfaces: parsed.tags,
+      tags: parsed.tags,
+      refs: parsed.refs,
+      featureId: parsed.feature,
+      commitType: parsed.type,
+      commitScope: parsed.scope,
+      why: parsed.why,
+      invariants: parsed.invariants,
+      source: meta.source || "note",
+      commitSha: meta.commitSha || parsed.commit || null,
+      path: meta.path || meta.legacyPath || "",
+      intent: parsed.why,
+      decisions: parsed.decisions,
+      verification: parsed.verification,
+      changedFiles: [],
+      content,
+    };
+  }
+
   const intentSection = extractSection(content, "## Intent");
   const intent = intentSection ? intentSection.split(/\r?\n\r?\n/)[0].replace(/\s+/g, " ").trim() : "";
   const decisions = parseBulletItems(extractSection(content, "# Decisions"), 8);
@@ -90,6 +126,7 @@ export function buildRecordView(raw, meta = {}) {
 
   return {
     id,
+    kind: "feature",
     title: fm.title || id,
     status,
     bucket: meta.bucket || (meta.source === "note" ? "done" : "active"),
@@ -98,6 +135,13 @@ export function buildRecordView(raw, meta = {}) {
     created: fm.created || "",
     updated: fm.updated || fm.created || "",
     surfaces: parseSurfaces(fm.surfaces),
+    tags: [],
+    refs: [],
+    featureId: id,
+    commitType: "",
+    commitScope: "",
+    why: "",
+    invariants: [],
     source: meta.source || "file",
     commitSha: meta.commitSha || null,
     path: meta.path || meta.legacyPath || "",
@@ -152,6 +196,7 @@ export function loadAllNoteRecords(repoRoot, config) {
       records.push(
         buildRecordView(parsed.content, {
           id: parsed.id,
+          kind: parsed.kind,
           source: "note",
           bucket: "done",
           commitSha: entry.commitSha,
@@ -203,6 +248,7 @@ function sortNewestFirst(records) {
 export function listFeatureRecords(repoRoot, config, options = {}) {
   const sourceFilter = options.source || "all";
   const statusFilter = options.status || "all";
+  const kindFilter = options.kind || "all";
   const limit = Number(options.limit) > 0 ? Math.floor(Number(options.limit)) : 0;
   const featuresDir = config?.featuresDir || "features";
   const buckets =
@@ -215,7 +261,7 @@ export function listFeatureRecords(repoRoot, config, options = {}) {
           : ["active", "paused", "done"];
 
   const collected = [];
-  if (sourceFilter === "all" || sourceFilter === "files") {
+  if (kindFilter !== "commit" && (sourceFilter === "all" || sourceFilter === "files")) {
     collected.push(...scanDirectoryRecords(repoRoot, featuresDir, "file", buckets));
     if (featuresDir !== LOCAL_FEATURES_DIR) {
       collected.push(...scanDirectoryRecords(repoRoot, LOCAL_FEATURES_DIR, "local", buckets));
@@ -226,6 +272,9 @@ export function listFeatureRecords(repoRoot, config, options = {}) {
   }
 
   let deduped = dedupeRecords(collected);
+  if (kindFilter !== "all") {
+    deduped = deduped.filter((rec) => rec.kind === kindFilter);
+  }
   if (statusFilter !== "all") {
     deduped = deduped.filter((rec) => {
       if (statusFilter === "active") return rec.bucket === "active" || ["planned", "in_progress", "review", "blocked"].includes(rec.status);
@@ -275,6 +324,7 @@ export function showFeatureRecord(repoRoot, config, identifier) {
           records: parsed.map((rec) =>
             buildRecordView(rec.content, {
               id: rec.id,
+              kind: rec.kind,
               source: "note",
               bucket: "done",
               commitSha: sha,
@@ -320,6 +370,7 @@ export function searchFeatureRecords(repoRoot, config, query, options = {}) {
   const needleLower = needle.toLowerCase();
   const limit = Number(options.limit) > 0 ? Math.floor(Number(options.limit)) : 20;
   const sourceFilter = options.source || "all";
+  const kindFilter = options.kind || "all";
   const featuresDir = config?.featuresDir || "features";
   const notesRef = resolveNotesRef(config);
   const hits = [];
@@ -344,18 +395,20 @@ export function searchFeatureRecords(repoRoot, config, query, options = {}) {
           if (!rec.content.toLowerCase().includes(needleLower)) continue;
           const view = buildRecordView(rec.content, {
             id: rec.id,
+            kind: rec.kind,
             source: "note",
             bucket: "done",
             commitSha: sha,
             legacyPath: rec.legacyPath,
           });
+          if (kindFilter !== "all" && view.kind !== kindFilter) continue;
           hits.push({ ...view, snippets: collectSnippets(rec.content, needleLower) });
         }
       }
     }
   }
 
-  if (sourceFilter === "all" || sourceFilter === "files") {
+  if (kindFilter !== "commit" && (sourceFilter === "all" || sourceFilter === "files")) {
     const fileRecords = [
       ...scanDirectoryRecords(repoRoot, featuresDir, "file"),
       ...(featuresDir === LOCAL_FEATURES_DIR ? [] : scanDirectoryRecords(repoRoot, LOCAL_FEATURES_DIR, "local")),
@@ -381,6 +434,7 @@ function pathMatchesTarget(changedFile, targetPath) {
 
 export function historyForPaths(repoRoot, config, rawPaths = [], options = {}) {
   const limit = Number(options.limit) > 0 ? Math.floor(Number(options.limit)) : 10;
+  const kindFilter = options.kind || "all";
   const targets = (options.changed ? changedFiles(repoRoot, config) : rawPaths)
     .map((p) => normalizeRelPath(p))
     .filter(Boolean);
@@ -393,6 +447,7 @@ export function historyForPaths(repoRoot, config, rawPaths = [], options = {}) {
   const byId = new Map();
 
   const recordHit = (rec, reason, matchedPaths) => {
+    if (kindFilter !== "all" && rec.kind !== kindFilter) return;
     const prev = byId.get(rec.id);
     if (!prev) {
       byId.set(rec.id, {
@@ -427,6 +482,7 @@ export function historyForPaths(repoRoot, config, rawPaths = [], options = {}) {
         for (const rec of parsed) {
           const view = buildRecordView(rec.content, {
             id: rec.id,
+            kind: rec.kind,
             source: "note",
             bucket: "done",
             commitSha: sha,
@@ -459,6 +515,7 @@ export function historyForPaths(repoRoot, config, rawPaths = [], options = {}) {
         for (const rec of readRecordsFromCommit(sha, repoRoot, notesRef)) {
           const view = buildRecordView(rec.content, {
             id: rec.id,
+            kind: rec.kind,
             source: "note",
             bucket: "done",
             commitSha: sha,

@@ -3,6 +3,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { changedFiles, matchesPattern } from "./changed-files.mjs";
+import {
+  evaluateBranchCommitNotesForStop,
+  evaluatePostToolCommitHook,
+  isGitCommitCommand,
+} from "./commit-hooks.mjs";
 import { resolveDocSyncConfig } from "./config.mjs";
 import { evaluateDocSync, formatDocSyncStopRecommendation } from "./doc-sync.mjs";
 import { currentBranch } from "./git.mjs";
@@ -104,6 +109,10 @@ function isEditToolName(toolName) {
   return /^(?:edit|multiedit|write|write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|strreplace|notebookedit|apply_patch)$/i.test(
     toolName,
   );
+}
+
+function isShellToolName(toolName) {
+  return /^(?:bash|shell|run_command|terminal|exec_command)$/i.test(String(toolName ?? ""));
 }
 
 function isSetupCommand(command) {
@@ -356,6 +365,11 @@ export function evaluateUserPrompt(config, payload, options = {}) {
       const recalled = recallFeaturesForPrompt(repoRoot, config, payload.prompt);
       if (recalled.length > 0) {
         const lines = recalled.map((item) => {
+          if (item.kind === "commit") {
+            const loc = `commit@${item.commitSha?.slice(0, 8)}`;
+            const refs = item.refs?.length ? ` | Refs: ${item.refs.slice(0, 3).join(", ")}` : "";
+            return `- ${item.id} (${loc}): ${(item.why || item.title).slice(0, 140)}${refs}`;
+          }
           const loc = item.source === "note" ? `note@${item.commitSha?.slice(0, 8)}` : item.path;
           const dec = item.decision ? ` | Decision: ${item.decision.slice(0, 120)}` : "";
           return `- ${item.id} (${loc}): ${item.title}${dec}`;
@@ -364,7 +378,7 @@ export function evaluateUserPrompt(config, payload, options = {}) {
           [
             "featflow related history (auto-recalled from git notes & legacy records):",
             ...lines,
-            "Run `featflow show <id>` or `featflow history <path>` for full Plan / Decisions / Verification context.",
+            "Run `featflow show <id>`, `featflow trace <sha>`, or `featflow history <path>` for full Plan / Why / Decisions / Verification context.",
           ].join("\n"),
         );
       }
@@ -384,10 +398,23 @@ export function stateFilePath(repoRoot, name, env = process.env) {
   return path.resolve(dir, name);
 }
 
-export function evaluatePostToolUse(repoRoot, config, payload, env = process.env) {
+export function evaluatePostToolUse(repoRoot, config, payload, env = process.env, rawInput = null) {
   if (env.FEATFLOW_SKIP_POST_TOOL_QUALITY === "1") {
     return { decision: "allow" };
   }
+
+  if (isGitCommitCommand(payload?.command)) {
+    return evaluatePostToolCommitHook(repoRoot, config, payload, {
+      sigPath: stateFilePath(repoRoot, "post-tool-commit-check.sig", env),
+      rawInput,
+      env,
+    });
+  }
+
+  if (isShellToolName(payload?.toolName) && !isMutatingShellCommand(payload?.command ?? "")) {
+    return { decision: "allow" };
+  }
+
   const budget = config.fileSizeBudget;
   if (!budget || !budget.enforceInPostToolUse) {
     return { decision: "allow" };
@@ -479,6 +506,11 @@ export function evaluateStopGate(repoRoot, config, env = process.env, options = 
         recommendations.push(docRecommendation);
       }
     }
+  }
+
+  const commitNotesRecommendation = evaluateBranchCommitNotesForStop(repoRoot, config, env);
+  if (commitNotesRecommendation) {
+    recommendations.push(commitNotesRecommendation);
   }
 
   const prCi = inspectOpenPrCiForStopGate(repoRoot, config, {

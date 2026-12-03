@@ -144,11 +144,11 @@ main (发布分支，受保护)
 | 命令 | 说明 |
 | --- | --- |
 | `featflow new <slug>` | 使用项目模板或 `featflow` 内置模板新建 feature（或 `--program`）记录，自动填入时间戳、`owner` 与分支；加 `--local`（或开启 `"featureStorage": "notes"`）存到 `.featflow/features/` 并写入 `.git/info/exclude` 实现零入侵。 |
-| `featflow notes <subcommand>` | 管理 Git Notes（`refs/notes/featflow`）feature 归档与双源检索：`list` / `show` / `search` / `history` / `archive` / `sync` / `migrate`（并提供顶层别名 `featflow list\|show\|search\|history`），透明兼容老 `features/done/*.md`。 |
+| `featflow notes <subcommand>` | 管理 Git Notes（`refs/notes/featflow`）feature 归档与 Per-Commit 语义网：`list` / `show` / `search` / `history` / `annotate` / `check` / `trace` / `archive` / `sync` / `migrate`（并提供顶层别名 `featflow list\|show\|search\|history\|annotate\|commit-check\|trace`），透明兼容老 `features/done/*.md`。 |
 | `featflow skills <install\|status\|uninstall>` | 直接从已安装的 `@danielstyle/featflow` 包离线安装/更新/体检全局 Agent Skills（`featflow`、`featflow-issues`、`featflow-regression`），自动同步到 `~/.agents/skills/` 及已检测的 `~/.claude/skills/`、`~/.codex/skills/`、`~/.cursor/skills/`。 |
 | `featflow hooks <install\|uninstall\|status>` | 管理 Git hooks：`--local`（默认）在 `.git/hooks/` 中无损增删托管块，保留已有自定义 hook 且不改仓库文件；`--repo` 生成入库的 `.githooks/`。 |
 | `featflow init` | 自动探测项目配置、无损注入 `AGENTS.md`/`CLAUDE.md` 托管块、体检全局 Skill 与 CLI 就绪状态，并在 TTY 下提供方向键单选与多选勾选框。默认直接复用全局 Skills（需入库可显式加 `--with-repo-skills`，非交互自动同步全局可加 `--install-global-skills`）。支持 `--preset <minimal\|standard\|full>`、`--minimal`、`--merge`、`--with-codex-agents`、`--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>` 与 `--yes`。 |
-| `featflow sync` | 从当前安装的 `featflow` 同步更新项目内模板、`.githooks/`、`AGENTS.md`/`CLAUDE.md` 托管块，以及已入库（或显式 `--with-repo-skills`）的项目级 Skill，不改动 `.featflow.json`、已有记录及托管块外自定义文档。支持 `--check` 放进 CI 防漂移、`--only skill,issues-skill,regression-skill,templates,githooks,agent-docs` 按需同步。 |
+| `featflow sync` | 从当前安装的 `featflow` 同步更新项目内模板、`.githooks/`、`AGENTS.md`/`CLAUDE.md` 托管块，以及已入库（或显式 `--with-repo-skills`）的项目级 Skill，不改动 `.featflow.json`、已有记录及托管块外自定义文档。支持 `--with-agent-hooks` 无损升级已有 `.claude/settings.json` / `.cursor/hooks.json` / `.agents/hooks.json`、`--check` 放进 CI 防漂移、`--only skill,issues-skill,regression-skill,templates,githooks,agent-docs,agent-hooks` 按需同步。 |
 | `featflow sync-dev` | 在 `developer-branch` 模式下将最新集成分支（如 `origin/dev`）安全合并回个人开发分支（支持 `--no-push`、`--abort-on-conflict`、`--dry-run`）。 |
 | `featflow setup [branch]` | 初始化个人开发分支（`developer-branch` 模式）、自动 fetch 远端分支、按需引导创建缺失的集成分支（`--bootstrap-integration`）并安全配置 Git hooks。 |
 | `featflow status` | 查看当前模式、分支状态、落后 `origin/dev` 提交数、所有 worktree、进行中/暂停中的 feature 记录和下一步建议。 |
@@ -191,7 +191,17 @@ main (发布分支，受保护)
     "autoSync": true,
     "autoArchiveOnFinish": true,
     "recallInPromptHook": true,
-    "recallLimit": 3
+    "recallLimit": 3,
+    "commitNotes": {
+      "enabled": true,
+      "enforceInPostToolUse": true,
+      "enforceInStopGate": true,
+      "postToolMode": "feedback",
+      "checkConventionalCommit": true,
+      "requiredSections": ["Why"],
+      "skipMergeCommits": true,
+      "exemptTypes": []
+    }
   },
   "trackFeaturesInGit": true,
   "trackCurrentFeaturePointer": false,

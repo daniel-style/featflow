@@ -73,7 +73,8 @@ export function extractPromptTokens(prompt) {
 function scoreCandidate(record, tokens) {
   const idLower = record.id.toLowerCase();
   const titleLower = record.title.toLowerCase();
-  const surfaceLower = record.surfaces.join(" ").toLowerCase();
+  const surfaceLower = [...(record.surfaces ?? []), ...(record.tags ?? []), ...(record.refs ?? [])].join(" ").toLowerCase();
+  const semanticLower = [record.why ?? "", ...(record.invariants ?? [])].join(" ").toLowerCase();
   const bodyLower = record.content.toLowerCase();
   let score = 0;
   let matchedTokens = 0;
@@ -89,6 +90,10 @@ function scoreCandidate(record, tokens) {
       hit = true;
     }
     if (surfaceLower.includes(tok)) {
+      score += 2;
+      hit = true;
+    }
+    if (semanticLower.includes(tok)) {
       score += 2;
       hit = true;
     }
@@ -136,6 +141,7 @@ export function recallFeaturesForPrompt(repoRoot, config, prompt, options = {}) 
           candidates.push(
             buildRecordView(rec.content, {
               id: rec.id,
+              kind: rec.kind,
               source: "note",
               bucket: "done",
               commitSha: sha,
@@ -183,10 +189,15 @@ export function recallFeaturesForPrompt(repoRoot, config, prompt, options = {}) 
 
   return ranked.map(({ rec, score }) => ({
     id: rec.id,
+    kind: rec.kind || "feature",
     title: rec.title,
     source: rec.source,
     commitSha: rec.commitSha,
     path: rec.path,
+    why: rec.why || "",
+    invariants: rec.invariants ?? [],
+    refs: rec.refs ?? [],
+    featureId: rec.featureId || "",
     decision: rec.decisions[0] || "",
     score,
   }));

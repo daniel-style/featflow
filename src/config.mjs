@@ -54,12 +54,24 @@ export const DEFAULT_SYNC_INTEGRATION_CONFIG = {
   pushAfterSync: true,
 };
 
+export const DEFAULT_COMMIT_NOTES_CONFIG = {
+  enabled: null,
+  enforceInPostToolUse: true,
+  enforceInStopGate: true,
+  postToolMode: "feedback",
+  checkConventionalCommit: true,
+  requiredSections: ["Why"],
+  skipMergeCommits: true,
+  exemptTypes: [],
+};
+
 export const DEFAULT_NOTES_CONFIG = {
   ref: "refs/notes/featflow",
   autoSync: true,
   autoArchiveOnFinish: true,
   recallInPromptHook: true,
   recallLimit: 3,
+  commitNotes: { ...DEFAULT_COMMIT_NOTES_CONFIG },
 };
 
 export const DEFAULT_STOP_GATE_CONFIG = {
@@ -278,6 +290,50 @@ export function resolveSyncIntegrationConfig(config) {
   return { ...DEFAULT_SYNC_INTEGRATION_CONFIG };
 }
 
+function cloneCommitNotesDefaults(overrides = {}) {
+  return {
+    ...DEFAULT_COMMIT_NOTES_CONFIG,
+    requiredSections: [...DEFAULT_COMMIT_NOTES_CONFIG.requiredSections],
+    exemptTypes: [],
+    ...overrides,
+  };
+}
+
+export function normalizeCommitNotesConfig(rawCommitNotes) {
+  if (rawCommitNotes === false) {
+    return cloneCommitNotesDefaults({ enabled: false, enforceInPostToolUse: false, enforceInStopGate: false });
+  }
+  if (rawCommitNotes === true) {
+    return cloneCommitNotesDefaults({ enabled: true });
+  }
+  if (!isPlainObject(rawCommitNotes)) return null;
+  const requiredSections = normalizeStringList(rawCommitNotes.requiredSections);
+  const exemptTypes = normalizeStringList(rawCommitNotes.exemptTypes).map((t) => t.toLowerCase());
+  const postToolMode = rawCommitNotes.postToolMode === "block" ? "block" : "feedback";
+  return {
+    enabled: typeof rawCommitNotes.enabled === "boolean" ? rawCommitNotes.enabled : null,
+    enforceInPostToolUse: rawCommitNotes.enforceInPostToolUse !== false,
+    enforceInStopGate: rawCommitNotes.enforceInStopGate !== false,
+    postToolMode,
+    checkConventionalCommit: rawCommitNotes.checkConventionalCommit !== false,
+    requiredSections: requiredSections.length > 0 ? requiredSections : [...DEFAULT_COMMIT_NOTES_CONFIG.requiredSections],
+    skipMergeCommits: rawCommitNotes.skipMergeCommits !== false,
+    exemptTypes,
+  };
+}
+
+export function resolveCommitNotesConfig(config) {
+  const rawCommitNotes = config?.notes?.commitNotes;
+  const base = (rawCommitNotes !== undefined ? normalizeCommitNotesConfig(rawCommitNotes) : null) ?? cloneCommitNotesDefaults();
+  const enabled = typeof base.enabled === "boolean" ? base.enabled : config?.featureStorage === "notes";
+  return {
+    ...base,
+    enabled,
+    enforceInPostToolUse: enabled && base.enforceInPostToolUse,
+    enforceInStopGate: enabled && base.enforceInStopGate,
+  };
+}
+
 export function normalizeNotesConfig(rawNotes) {
   if (rawNotes === false) {
     return {
@@ -285,41 +341,34 @@ export function normalizeNotesConfig(rawNotes) {
       autoSync: false,
       autoArchiveOnFinish: false,
       recallInPromptHook: false,
+      commitNotes: normalizeCommitNotesConfig(false),
     };
   }
   if (rawNotes === true) {
-    return { ...DEFAULT_NOTES_CONFIG };
+    return { ...DEFAULT_NOTES_CONFIG, commitNotes: cloneCommitNotesDefaults() };
   }
-  if (!isPlainObject(rawNotes)) {
-    return null;
-  }
-  const rawRef =
-    typeof rawNotes.ref === "string" && rawNotes.ref.trim()
-      ? rawNotes.ref.trim()
-      : DEFAULT_NOTES_CONFIG.ref;
-  const ref = rawRef.startsWith("refs/notes/")
-    ? rawRef
-    : rawRef.startsWith("notes/")
-      ? `refs/${rawRef}`
-      : `refs/notes/${rawRef}`;
+  if (!isPlainObject(rawNotes)) return null;
+  const rawRef = typeof rawNotes.ref === "string" && rawNotes.ref.trim() ? rawNotes.ref.trim() : DEFAULT_NOTES_CONFIG.ref;
+  const ref = rawRef.startsWith("refs/notes/") ? rawRef : rawRef.startsWith("notes/") ? `refs/${rawRef}` : `refs/notes/${rawRef}`;
   const recallLimit =
     typeof rawNotes.recallLimit === "number" && Number.isFinite(rawNotes.recallLimit) && rawNotes.recallLimit >= 0
       ? Math.floor(rawNotes.recallLimit)
       : DEFAULT_NOTES_CONFIG.recallLimit;
+  const commitNotes =
+    rawNotes.commitNotes !== undefined ? normalizeCommitNotesConfig(rawNotes.commitNotes) : cloneCommitNotesDefaults();
   return {
     ref,
     autoSync: rawNotes.autoSync !== false,
     autoArchiveOnFinish: rawNotes.autoArchiveOnFinish !== false,
     recallInPromptHook: rawNotes.recallInPromptHook !== false,
     recallLimit,
+    commitNotes,
   };
 }
 
 export function resolveNotesConfig(config) {
-  if (config && isPlainObject(config.notes)) {
-    return normalizeNotesConfig(config.notes);
-  }
-  return { ...DEFAULT_NOTES_CONFIG };
+  if (config && isPlainObject(config.notes)) return normalizeNotesConfig(config.notes);
+  return { ...DEFAULT_NOTES_CONFIG, commitNotes: cloneCommitNotesDefaults() };
 }
 
 export function normalizeStopGateConfig(rawStopGate) {

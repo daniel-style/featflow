@@ -52,6 +52,9 @@
     "./notes-query": "./src/notes-query.mjs",
     "./notes-recall": "./src/notes-recall.mjs",
     "./notes-migrate": "./src/notes-migrate.mjs",
+    "./commit-notes": "./src/commit-notes.mjs",
+    "./commit-trace": "./src/commit-trace.mjs",
+    "./commit-hooks": "./src/commit-hooks.mjs",
     "./pr-watch": "./src/pr-watch.mjs",
     "./pr-hooks": "./src/pr-hooks.mjs"
   },

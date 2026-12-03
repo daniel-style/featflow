@@ -18,7 +18,8 @@
 
 - For substantial features, cross-module changes, long-running tasks, or multi-phase initiatives, read and follow the `featflow` skill (installed globally via `featflow skills install` or in `.agents/skills/featflow/SKILL.md`).
 - Draft complete `Feature Brief` and `Plan Details` (including `Pre-Implementation Approval`) via `featflow new <short-kebab-title>` (or `featflow new <short-kebab-title> --local` when feature records are not tracked in Git; repos with `"featureStorage": "notes"` default to local active records and auto-archive to `refs/notes/featflow` on `featflow finish`) before editing product code, and verify with `featflow plan-check`.
-- Query past feature plans, decisions, and handoffs across both `refs/notes/featflow` and legacy `features/done/*.md` via `featflow history <path...>`, `featflow search <query>`, and `featflow show <id|path|sha>`.
+- Query past feature plans, per-commit rationales, and semantic SHA links across `refs/notes/featflow` and legacy `features/done/*.md` via `featflow history <path...>`, `featflow search <query>`, `featflow show <id|path|sha>`, and `featflow trace <sha|feature-id>`.
+- In repos with `"featureStorage": "notes"` (or `notes.commitNotes.enabled: true`), attach a concise per-commit semantic note after committing (`featflow notes annotate HEAD --why "..." [--invariant "..."] [--ref <sha|#issue>]`); `PostToolUse` and `Stop` hooks validate Conventional Commit format and semantic note coverage automatically.
 - Move completed records to `done/` (in `files` storage mode) before committing and running `featflow finish <branch>`, or let `featflow finish <branch>` auto-archive local active records into Git Notes (in `notes` storage mode).
 - Tiny one-off edits do not require a feature record, but still follow the Universal Pre-Implementation Gate and dedicated task worktree flow.
 

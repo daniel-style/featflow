@@ -17,5 +17,8 @@ export * from "./notes.mjs";
 export * from "./notes-query.mjs";
 export * from "./notes-recall.mjs";
 export * from "./notes-migrate.mjs";
+export * from "./commit-notes.mjs";
+export * from "./commit-trace.mjs";
+export * from "./commit-hooks.mjs";
 export * from "./pr-watch.mjs";
 export * from "./pr-hooks.mjs";

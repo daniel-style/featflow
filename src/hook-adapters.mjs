@@ -209,7 +209,7 @@ function runAntigravityHook(event, rawInput, payload, { repoRoot, config, env })
   return { stdout: "{}\n", exitCode: 0 };
 }
 
-function runCursorHook(event, payload, { repoRoot, config, env }) {
+function runCursorHook(event, rawInput, payload, { repoRoot, config, env }) {
   if (event === "before-submit-prompt" || event === "user-prompt") {
     const result = evaluateUserPrompt(config, payload, { repoRoot });
     if (result.additionalContext) {
@@ -237,8 +237,8 @@ function runCursorHook(event, payload, { repoRoot, config, env }) {
   }
 
   if (event === "post-tool-use") {
-    const result = evaluatePostToolUse(repoRoot, config, payload, env);
-    if (result.decision === "block") {
+    const result = evaluatePostToolUse(repoRoot, config, payload, env, rawInput);
+    if ((result.decision === "block" || result.decision === "feedback") && result.message) {
       return {
         stdout: `${JSON.stringify({ additional_context: result.message })}\n`,
         exitCode: 0,
@@ -261,15 +261,29 @@ function runCursorHook(event, payload, { repoRoot, config, env }) {
   return { stdout: "{}\n", exitCode: 0 };
 }
 
-function runCodexOrClaudeHook(event, payload, { repoRoot, config, env }) {
+function runCodexOrClaudeHook(event, rawInput, payload, { repoRoot, config, env }) {
   if (event === "pre-tool-use") {
     const result = evaluatePreToolUse(repoRoot, config, payload, env);
     return result.decision === "block" ? { stderr: `${result.message}\n`, exitCode: 2 } : { exitCode: 0 };
   }
 
   if (event === "post-tool-use") {
-    const result = evaluatePostToolUse(repoRoot, config, payload, env);
-    return result.decision === "block" ? { stderr: `${result.message}\n`, exitCode: 2 } : { exitCode: 0 };
+    const result = evaluatePostToolUse(repoRoot, config, payload, env, rawInput);
+    if (result.decision === "block") {
+      return { stderr: `${result.message}\n`, exitCode: 2 };
+    }
+    if (result.decision === "feedback" && result.message) {
+      return {
+        stdout: `${JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: "PostToolUse",
+            additionalContext: result.message,
+          },
+        })}\n`,
+        exitCode: 0,
+      };
+    }
+    return { exitCode: 0 };
   }
 
   if (event === "user-prompt") {
@@ -302,7 +316,7 @@ export function dispatchHookAdapter(adapter, event, rawInput, context) {
     return runAntigravityHook(event, rawInput, payload, context);
   }
   if (adapter === "cursor") {
-    return runCursorHook(event, payload, context);
+    return runCursorHook(event, rawInput, payload, context);
   }
-  return runCodexOrClaudeHook(event, payload, context);
+  return runCodexOrClaudeHook(event, rawInput, payload, context);
 }

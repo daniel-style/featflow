@@ -91,8 +91,13 @@ export function serializeFramedRecord(record) {
   const body = String(record.content ?? "");
   const frontmatter = extractFrontmatter(body);
   const id = sanitizeAttrValue(record.id || frontmatter.id || "unknown");
+  const kind = sanitizeAttrValue(record.kind || frontmatter.kind || "");
   const hasTrailingNewline = body.endsWith("\n");
-  const attrs = [`id=${id}`, `schema=${RECORD_SCHEMA_VERSION}`];
+  const attrs = [`id=${id}`];
+  if (kind && kind !== "feature") {
+    attrs.push(`kind=${kind}`);
+  }
+  attrs.push(`schema=${RECORD_SCHEMA_VERSION}`);
   if (record.legacyPath) {
     attrs.push(`legacy_path=${sanitizeAttrValue(record.legacyPath)}`);
   }
@@ -153,6 +158,7 @@ export function parseFramedRecords(rawText, fallbackId = "") {
     const frontmatter = extractFrontmatter(content);
     records.push({
       id: attrs.id || frontmatter.id || fallbackId || "unknown",
+      kind: attrs.kind || frontmatter.kind || "feature",
       schema: attrs.schema || RECORD_SCHEMA_VERSION,
       legacyPath: attrs.legacy_path || "",
       content,
@@ -167,6 +173,7 @@ export function parseFramedRecords(rawText, fallbackId = "") {
   return [
     {
       id: frontmatter.id || fallbackId || "unknown",
+      kind: frontmatter.kind || "feature",
       schema: "0",
       legacyPath: "",
       content: text,
@@ -262,6 +269,7 @@ export function upsertRecordsOnCommit(commitSha, incomingRecords, cwd, notesRef 
     const id = rec.id || extractFrontmatter(rec.content).id || commitSha.slice(0, 12);
     const normalizedRec = {
       id,
+      kind: rec.kind || byId.get(id)?.kind || extractFrontmatter(rec.content).kind || "feature",
       legacyPath: rec.legacyPath || byId.get(id)?.legacyPath || "",
       content: String(rec.content ?? ""),
     };

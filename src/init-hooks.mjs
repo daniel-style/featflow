@@ -78,22 +78,44 @@ export function ensureGitignoreEntries(repoRoot, entries) {
   return toAdd;
 }
 
-function hasHookCommand(entries, command) {
+function findHookEntry(entries, command) {
   if (!Array.isArray(entries)) {
-    return false;
+    return null;
   }
   for (const entry of entries) {
     if (!entry || typeof entry !== "object") {
       continue;
     }
     if (entry.command === command) {
-      return true;
+      return entry;
     }
     if (Array.isArray(entry.hooks) && entry.hooks.some((item) => item && item.command === command)) {
-      return true;
+      return entry;
     }
   }
-  return false;
+  return null;
+}
+
+function mergeHookEventMap(existingHooks, templateHooks, getTargetCmd) {
+  let changed = false;
+  for (const [eventName, templateEntries] of Object.entries(templateHooks ?? {})) {
+    if (!Array.isArray(existingHooks[eventName])) {
+      existingHooks[eventName] = [];
+    }
+    for (const templateEntry of templateEntries) {
+      const targetCmd = getTargetCmd(templateEntry);
+      if (!targetCmd) continue;
+      const existingEntry = findHookEntry(existingHooks[eventName], targetCmd);
+      if (!existingEntry) {
+        existingHooks[eventName].push(templateEntry);
+        changed = true;
+      } else if (templateEntry.matcher && existingEntry.matcher !== templateEntry.matcher) {
+        existingEntry.matcher = templateEntry.matcher;
+        changed = true;
+      }
+    }
+  }
+  return changed;
 }
 
 export function installClaudeHooks(repoRoot, force, created, updated, skipped, notices) {
@@ -127,19 +149,11 @@ export function installClaudeHooks(repoRoot, force, created, updated, skipped, n
     existing.hooks = {};
   }
 
-  let changed = false;
-  for (const [eventName, templateEntries] of Object.entries(template.hooks ?? {})) {
-    if (!Array.isArray(existing.hooks[eventName])) {
-      existing.hooks[eventName] = [];
-    }
-    for (const templateEntry of templateEntries) {
-      const targetCmd = templateEntry.hooks?.[0]?.command ?? templateEntry.command ?? "";
-      if (targetCmd && !hasHookCommand(existing.hooks[eventName], targetCmd)) {
-        existing.hooks[eventName].push(templateEntry);
-        changed = true;
-      }
-    }
-  }
+  const changed = mergeHookEventMap(
+    existing.hooks,
+    template.hooks,
+    (entry) => entry.hooks?.[0]?.command ?? entry.command ?? "",
+  );
 
   if (changed) {
     writeFileSync(dest, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
@@ -222,19 +236,7 @@ export function installCursorHooks(repoRoot, force, created, updated, skipped, n
     existing.hooks = {};
   }
 
-  let changed = false;
-  for (const [eventName, templateEntries] of Object.entries(template.hooks ?? {})) {
-    if (!Array.isArray(existing.hooks[eventName])) {
-      existing.hooks[eventName] = [];
-    }
-    for (const templateEntry of templateEntries) {
-      const targetCmd = templateEntry.command ?? "";
-      if (targetCmd && !hasHookCommand(existing.hooks[eventName], targetCmd)) {
-        existing.hooks[eventName].push(templateEntry);
-        changed = true;
-      }
-    }
-  }
+  const changed = mergeHookEventMap(existing.hooks, template.hooks, (entry) => entry.command ?? "");
 
   if (changed) {
     writeFileSync(dest, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
@@ -295,6 +297,80 @@ export function installInitialRegressionLedger(repoRoot, ledgerRelPath, force, c
   const src = path.join(packageRoot, "templates", "regression", "regression-ledger.yml");
   const dest = path.resolve(repoRoot, ledgerRelPath || "context/regression-ledger.yml");
   return copyTemplateFile(src, dest, force, created, skipped);
+}
+
+export function inspectAgentHookSync(repoRoot) {
+  const candidates = [
+    {
+      adapter: "claude-code",
+      rel: ".claude/settings.json",
+      src: path.join(packageRoot, "templates", "adapters", "claude-code", "settings.json"),
+      dest: path.join(repoRoot, ".claude", "settings.json"),
+    },
+    {
+      adapter: "cursor",
+      rel: ".cursor/hooks.json",
+      src: path.join(packageRoot, "templates", "adapters", "cursor", "hooks.json"),
+      dest: path.join(repoRoot, ".cursor", "hooks.json"),
+    },
+    {
+      adapter: "antigravity",
+      rel: ".agents/hooks.json",
+      src: path.join(packageRoot, "templates", "adapters", "antigravity", "hooks.json"),
+      dest: path.join(repoRoot, ".agents", "hooks.json"),
+    },
+  ];
+
+  const drifted = [];
+  const upToDate = [];
+  for (const item of candidates) {
+    if (!existsSync(item.dest)) continue;
+    let existing;
+    let template;
+    try {
+      existing = JSON.parse(readFileSync(item.dest, "utf8"));
+      template = JSON.parse(readFileSync(item.src, "utf8"));
+    } catch {
+      continue;
+    }
+    if (!existing || typeof existing !== "object" || Array.isArray(existing)) continue;
+
+    const entry = { kind: "agent-hook", group: "agent-hooks", ...item };
+    if (item.adapter === "antigravity") {
+      if (!existing.featflow) continue;
+      if (JSON.stringify(existing.featflow) !== JSON.stringify(template.featflow)) {
+        drifted.push(entry);
+      } else {
+        upToDate.push(entry);
+      }
+      continue;
+    }
+
+    const cloneHooks = structuredClone(existing.hooks && typeof existing.hooks === "object" ? existing.hooks : {});
+    const getCmd =
+      item.adapter === "claude-code"
+        ? (e) => e.hooks?.[0]?.command ?? e.command ?? ""
+        : (e) => e.command ?? "";
+    const needsChange = mergeHookEventMap(cloneHooks, template.hooks, getCmd);
+    if (needsChange) {
+      drifted.push(entry);
+    } else {
+      upToDate.push(entry);
+    }
+  }
+  return { drifted, upToDate };
+}
+
+export function applyAgentHookSync(repoRoot, adapter) {
+  const created = [];
+  const updated = [];
+  const skipped = [];
+  const notices = [];
+  if (adapter === "claude-code") installClaudeHooks(repoRoot, false, created, updated, skipped, notices);
+  if (adapter === "cursor") installCursorHooks(repoRoot, false, created, updated, skipped, notices);
+  if (adapter === "antigravity") installAntigravityHooks(repoRoot, false, created, updated, skipped, notices);
+  if (adapter === "codex") installCodexHooks(repoRoot, false, created, updated, skipped, notices);
+  return { created, updated, skipped, notices };
 }
 
 export function parseYesNo(answer, defaultYes = true) {

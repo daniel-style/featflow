@@ -11,7 +11,7 @@ preToolUse = [
 ]
 
 postToolUse = [
-  { command = "featflow hook codex post-tool-use", timeoutSec = 30, statusMessage = "Checking featflow file-size budget" },
+  { command = "featflow hook codex post-tool-use", timeoutSec = 30, statusMessage = "Checking featflow file-size budget and commit notes" },
 ]
 
 stop = [

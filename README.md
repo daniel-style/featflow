@@ -144,11 +144,11 @@ main (release, protected)
 | Command | Description |
 | --- | --- |
 | `featflow new <slug> [options]` | Create a feature (or `--program`) record from the repo template or `featflow`'s built-in template, auto-filling timestamps, `owner`, and branch. Pass `--local` (or enable `"featureStorage": "notes"`) to store active records under `.featflow/features/` (excluded via `.git/info/exclude`, zero tracked files). |
-| `featflow notes <subcommand>` | Manage Git Notes feature storage (`refs/notes/featflow`) & dual-source queries: `list`, `show`, `search`, `history`, `archive`, `sync`, and `migrate` (with top-level aliases `featflow list\|show\|search\|history`). Transparently reads both `refs/notes/featflow` and legacy `features/done/*.md`. |
+| `featflow notes <subcommand>` | Manage Git Notes (`refs/notes/featflow`) feature archives & per-commit semantic web: `list`, `show`, `search`, `history`, `annotate`, `check`, `trace`, `archive`, `sync`, and `migrate` (with top-level aliases `featflow list\|show\|search\|history\|annotate\|commit-check\|trace`). Transparently reads both `refs/notes/featflow` and legacy `features/done/*.md`. |
 | `featflow skills <install\|status\|uninstall>` | Install, inspect, or uninstall global Agent Skills (`featflow`, `featflow-issues`, `featflow-regression`) directly from the installed package into `~/.agents/skills/` and detected `~/.claude/skills/`, `~/.codex/skills/`, `~/.cursor/skills/` (offline, always version-matched with your CLI). |
 | `featflow hooks <install\|uninstall\|status>` | Manage Git hooks: `--local` (default) adds/removes fenced blocks inside `.git/hooks/` without modifying repo files or overwriting custom hooks; `--repo` installs tracked `.githooks/`. |
 | `featflow init [options]` | Auto-detect repo config, inject managed `AGENTS.md`/`CLAUDE.md` block, check global Skills & CLI readiness, and interactively pick guardrails & AI coding-agent hooks with arrow-key single/multi-select prompts. Reuses global Skills by default (pass `--with-repo-skills` to embed `.agents/skills/` in the repo, or `--install-global-skills` to auto-sync global skills). Supports `--preset <minimal\|standard\|full>`, `--minimal`, `--merge`, `--with-codex-agents`, `--agent-hooks <antigravity,claude-code,codex,cursor\|all\|none>`, and `--yes`. |
-| `featflow sync [options]` | Sync repo-managed templates, `.githooks/`, `AGENTS.md`/`CLAUDE.md` blocks, and repo-embedded Skills (when present or opted in via `--with-repo-skills`) without modifying `.featflow.json`, feature records, or custom doc content. Pass `--check` in CI to fail on drift, or `--only skill,issues-skill,regression-skill,templates,githooks,agent-docs`. |
+| `featflow sync [options]` | Sync repo-managed templates, `.githooks/`, `AGENTS.md`/`CLAUDE.md` blocks, and repo-embedded Skills (when present or opted in via `--with-repo-skills`) without modifying `.featflow.json`, feature records, or custom doc content. Pass `--with-agent-hooks` to also upgrade existing `.claude/settings.json` / `.cursor/hooks.json` / `.agents/hooks.json` matchers, `--check` in CI to fail on drift, or `--only skill,issues-skill,regression-skill,templates,githooks,agent-docs,agent-hooks`. |
 | `featflow sync-dev [options]` | Sync the shared integration branch (e.g. `origin/dev`) back into your personal developer branch in `developer-branch` mode (`--no-push`, `--abort-on-conflict`, `--dry-run`). |
 | `featflow setup [dev-branch]` | Configure personal developer branch (in `developer-branch` mode), auto-fetch remote branches, optionally bootstrap a missing integration branch (`--bootstrap-integration`), and safely enable Git hooks without clobbering Husky/Lefthook. |
 | `featflow status` | Inspect workflow mode, branch/remote status, commits behind `origin/dev`, all worktrees, active/paused feature records, and next recommended step. |
@@ -191,7 +191,17 @@ main (release, protected)
     "autoSync": true,
     "autoArchiveOnFinish": true,
     "recallInPromptHook": true,
-    "recallLimit": 3
+    "recallLimit": 3,
+    "commitNotes": {
+      "enabled": true,
+      "enforceInPostToolUse": true,
+      "enforceInStopGate": true,
+      "postToolMode": "feedback",
+      "checkConventionalCommit": true,
+      "requiredSections": ["Why"],
+      "skipMergeCommits": true,
+      "exemptTypes": []
+    }
   },
   "trackFeaturesInGit": true,
   "trackCurrentFeaturePointer": false,

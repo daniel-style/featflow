@@ -10,9 +10,18 @@ import {
 } from "../agent-docs.mjs";
 import { loadConfig, packageRoot } from "../config.mjs";
 import { fail, findRepoRoot } from "../git.mjs";
+import { applyAgentHookSync, inspectAgentHookSync } from "../init-hooks.mjs";
 import { configureGitHooksSafely } from "./hooks-cmd.mjs";
 
-const VALID_GROUPS = new Set(["skill", "issues-skill", "regression-skill", "templates", "githooks", "agent-docs"]);
+const VALID_GROUPS = new Set([
+  "skill",
+  "issues-skill",
+  "regression-skill",
+  "templates",
+  "githooks",
+  "agent-docs",
+  "agent-hooks",
+]);
 
 const usage = `
 Usage:
@@ -26,7 +35,7 @@ feature records, or custom content outside <!-- FEATFLOW_START --> markers.
 Options:
   --check                  Verify managed files match the installed featflow version (exit 1 on drift).
   --dry-run                Print files that would be created or updated without writing.
-  --only <groups>          Comma-separated subset: skill,issues-skill,regression-skill,templates,githooks,agent-docs.
+  --only <groups>          Comma-separated subset: skill,issues-skill,regression-skill,templates,githooks,agent-docs,agent-hooks.
   --with-repo-skills       Include repo-embedded .agents/skills/ files even if not present yet.
   --with-issues-skill      Include .agents/skills/featflow-issues/SKILL.md even if issues is not configured yet.
   --skip-issues-skill      Skip .agents/skills/featflow-issues/SKILL.md even if issues is configured.
@@ -36,6 +45,7 @@ Options:
   --skip-githooks          Skip .githooks even if the directory exists.
   --with-agent-docs        Include AGENTS.md / CLAUDE.md even if no managed block exists yet.
   --skip-agent-docs        Skip AGENTS.md / CLAUDE.md even if a managed block exists.
+  --with-agent-hooks       Include existing managed AI agent hook files (.claude/settings.json, .cursor/hooks.json, .agents/hooks.json).
   --json                   Output machine-readable JSON.
   -h, --help               Show this help.
 `.trim();
@@ -54,6 +64,7 @@ function parseArgs(argv) {
     skipGithooks: false,
     withAgentDocs: false,
     skipAgentDocs: false,
+    withAgentHooks: false,
     json: false,
   };
 
@@ -105,6 +116,10 @@ function parseArgs(argv) {
     }
     if (arg === "--skip-agent-docs") {
       options.skipAgentDocs = true;
+      continue;
+    }
+    if (arg === "--with-agent-hooks") {
+      options.withAgentHooks = true;
       continue;
     }
     if (arg === "--json") {
@@ -181,6 +196,9 @@ function resolveGroups(options, repoRoot, config) {
   }
   if (!options.skipAgentDocs && (options.withAgentDocs || managedAgentDocs.length > 0)) {
     groups.add("agent-docs");
+  }
+  if (options.withAgentHooks) {
+    groups.add("agent-hooks");
   }
   return groups;
 }
@@ -297,6 +315,12 @@ export function inspectSyncState(repoRoot, config, groups) {
     }
   }
 
+  if (groups.has("agent-hooks")) {
+    const hookState = inspectAgentHookSync(repoRoot);
+    drifted.push(...hookState.drifted);
+    upToDate.push(...hookState.upToDate);
+  }
+
   return {
     ok: missing.length === 0 && drifted.length === 0,
     missing,
@@ -350,6 +374,17 @@ export async function runSync(argv) {
   const renderedBlock = groups.has("agent-docs") ? renderAgentWorkflowBlock() : "";
 
   for (const item of pending) {
+    if (item.kind === "agent-hook") {
+      if (options.dryRun) {
+        updated.push(item.rel);
+      } else {
+        const res = applyAgentHookSync(repoRoot, item.adapter);
+        if (res.created.length > 0) created.push(item.rel);
+        else if (res.updated.length > 0) updated.push(item.rel);
+      }
+      continue;
+    }
+
     if (item.kind === "agent-doc") {
       const result = upsertAgentDocBlock(item.dest, renderedBlock, { dryRun: options.dryRun });
       if (result.action === "created") {

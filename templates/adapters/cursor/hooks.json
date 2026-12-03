@@ -15,7 +15,7 @@
     "postToolUse": [
       {
         "command": "featflow hook cursor post-tool-use",
-        "matcher": "Write|StrReplace|Edit|MultiEdit"
+        "matcher": "Shell|Bash|Write|StrReplace|Edit|MultiEdit"
       }
     ],
     "stop": [
