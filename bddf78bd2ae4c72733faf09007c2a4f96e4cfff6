@@ -1,0 +1,21 @@
+<!-- featflow:record id=commit:bddf78bd kind=commit schema=1 -->
+---
+kind: commit
+commit: bddf78bd2ae4c72733faf09007c2a4f96e4cfff6
+type: feat
+scope: notes
+refs: []
+tags: [notes, semantic-web, hooks]
+created: 2026-12-03T13:47:41.658Z
+---
+
+## Why
+Upgrade Git Notes into a dual-layer feature + per-commit semantic web with PostToolUse/Stop commit check hooks so AI agents get immediate feedback after commits and can traverse SHA/feature/issue links.
+
+## Invariants
+- kind=commit and kind=feature framed records coexist on refs/notes/featflow without clobbering existing feature records
+- PostToolUse skips ordinary non-commit shell commands in zero subprocesses and deduplicates feedback per commit SHA
+
+## Verification
+- npm run lint:size && npm run smoke && npm test (80/80 passed)
+<!-- /featflow:record -->
